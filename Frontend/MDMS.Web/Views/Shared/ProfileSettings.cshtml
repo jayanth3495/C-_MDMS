@@ -1,0 +1,28 @@
+@model MDMS.Web.ViewModels.PageViewModel
+<section class="page-header">
+  <div><h1>@Model.Title</h1><p>@Model.Subtitle</p></div>
+</section>
+<section class="mdms-card">
+  <div class="profile-tabs">
+    <h2>Profile</h2>
+    <label>Name<input type="text" value="Demo Customer" /></label>
+    <label>Email<input type="email" value="customer@mdms.demo" /></label>
+    <label>Phone<input type="tel" value="+91 90000 00000" /></label>
+  </div>
+  <hr />
+  <div>
+    <h2>Security</h2>
+    <form onsubmit="event.preventDefault(); alert('Phase 1 preview - password is not changed');">
+      <label>Current password<input type="password" /></label>
+      <label>New password<input type="password" minlength="8" /></label>
+      <label>Confirm password<input type="password" minlength="8" /></label>
+      <button class="btn btn-primary">Update Preview</button>
+    </form>
+  </div>
+  <hr />
+  <div>
+    <h2>Notifications</h2>
+    <label><input type="checkbox" checked /> Email notifications</label>
+    <label><input type="checkbox" checked /> SMS notifications</label>
+  </div>
+</section>

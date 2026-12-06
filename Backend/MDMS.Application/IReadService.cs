@@ -1,0 +1,31 @@
+namespace MDMS.Application;
+
+/// <summary>Read-only application queries used by the API.</summary>
+public interface IReadService
+{
+    Task<PageResponse<ZoneResponse>> GetZonesAsync(int page, int pageSize, CancellationToken ct);
+    Task<ZoneResponse?> GetZoneAsync(int id, CancellationToken ct);
+    Task<PageResponse<CustomerResponse>> GetCustomersAsync(int page, int pageSize, int? zoneId, string? search, CancellationToken ct);
+    Task<CustomerResponse?> GetCustomerAsync(int id, CancellationToken ct);
+    Task<PageResponse<MeterResponse>> GetMetersAsync(int page, int pageSize, int? customerId, int? zoneId, CancellationToken ct);
+    Task<MeterResponse?> GetMeterAsync(int id, CancellationToken ct);
+    Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct);
+    Task<PageResponse<BillResponse>> GetBillsAsync(int page, int pageSize, int? customerId, int? zoneId, MDMS.Domain.BillStatus? status, CancellationToken ct);
+    Task<BillResponse?> GetBillAsync(int id, CancellationToken ct);
+    Task<IReadOnlyList<BillDayResponse>> GetBillDaysAsync(int billId, CancellationToken ct);
+    Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, MDMS.Domain.AlertStatus? status, CancellationToken ct);
+    Task<PageResponse<NotificationResponse>> GetNotificationsAsync(int page, int pageSize, int? customerId, bool? isRead, CancellationToken ct);
+    Task<PageResponse<AuditLogResponse>> GetAuditLogsAsync(int page, int pageSize, string? entityType, CancellationToken ct);
+    Task<IReadOnlyList<SettingResponse>> GetSettingsAsync(CancellationToken ct);
+    Task<ZoneSettingResponse?> GetZoneSettingsAsync(int zoneId, CancellationToken ct);
+    Task<EnterpriseSettingResponse?> GetEnterpriseSettingsAsync(CancellationToken ct);
+    Task<PageResponse<PreferenceResponse>> GetPreferencesAsync(int page, int pageSize, int? customerId, CancellationToken ct);
+    Task<AdminDashboardResponse> GetAdminDashboardAsync(CancellationToken ct);
+    Task<ZoneDashboardResponse?> GetZoneDashboardAsync(int zoneId, CancellationToken ct);
+    Task<CustomerDashboardResponse?> GetCustomerDashboardAsync(int customerId, CancellationToken ct);
+}
+
+/// <summary>Persistence query contract implemented by the infrastructure layer.</summary>
+public interface IReadRepository : IReadService
+{
+}

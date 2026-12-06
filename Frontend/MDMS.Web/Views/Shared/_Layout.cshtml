@@ -1,0 +1,115 @@
+﻿@{
+    var role = ViewData["Role"] as string ?? "end-user";
+    var pageModel = ViewData.Model as MDMS.Web.ViewModels.PageViewModel;
+    var selectedZoneId = pageModel?.SelectedZoneId;
+    var zoneQuery = selectedZoneId.HasValue ? $"?zoneId={selectedZoneId.Value}" : string.Empty;
+    var isAccountPage = string.Equals(ViewContext.RouteData.Values["controller"]?.ToString(), "Account", StringComparison.OrdinalIgnoreCase);
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(pageModel?.Title ?? ViewData["Title"] ?? "MDMS") - MDMS</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/MDMS.Web.styles.css" asp-append-version="true" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="mdms-shell @(isAccountPage ? "auth-shell" : string.Empty)">
+        @if (!isAccountPage)
+        {
+        <aside class="mdms-sidebar" id="sidebar">
+            <a class="brand" href="/user/dashboard"><span>MDMS</span></a>
+            @if (role == "zone")
+            {
+                <nav>
+                    <a href="@($"/zone/dashboard{zoneQuery}")">▦ Dashboard</a>
+                    <a href="@($"/zone/meters{zoneQuery}")">◉ Meter Management</a>
+                    <a href="@($"/zone/users{zoneQuery}")">♟ User Management</a>
+                    <a href="@($"/zone/reports{zoneQuery}")">⌁ Reports &amp; Analytics</a>
+                    <a href="@($"/zone/alerts{zoneQuery}")">! Alerts</a>
+                    <a href="@($"/zone/settings{zoneQuery}")">⚙ Settings</a>
+                </nav>
+            }
+            else if (role == "enterprise")
+            {
+                <nav>
+                    <a href="/enterprise/dashboard">▦ Dashboard</a>
+                    <a href="/enterprise/zones">◎ Zone Management</a>
+                    <a href="/enterprise/meters">◉ Meter Management</a>
+                    <a href="/enterprise/users">♟ User &amp; Role Management</a>
+                    <a href="/enterprise/reports">⌁ Reports &amp; Analytics</a>
+                    <a href="/enterprise/alerts">! Alerts</a>
+                    <a href="/enterprise/audit">≡ Audit Logs</a>
+                    <a href="/enterprise/settings">⚙ Settings &amp; Configuration</a>
+                </nav>
+            }
+            else
+            {
+                <nav>
+                    <a href="/user/dashboard">▦ Dashboard</a>
+                    <a href="/user/bills">▤ Bills &amp; Payments</a>
+                    <a href="/user/meters">◉ Meter Data</a>
+                    <a href="/user/alerts">! Alerts &amp; Notifications</a>
+                </nav>
+            }
+        </aside>
+        }
+        <div class="mdms-main">
+            <header class="mdms-header">
+                @if (!isAccountPage)
+                {
+                    <button class="menu-toggle" type="button" aria-label="Toggle sidebar" onclick="toggleSidebar()">☰</button>
+                }
+                @if (!isAccountPage)
+                {
+                <div class="role-switcher">
+                    <span>Preview role</span>
+                    <a href="/user/dashboard">Customer</a>
+                    <a href="@($"/zone/dashboard{zoneQuery}")">Zone</a>
+                    <a href="/enterprise/dashboard">Enterprise</a>
+                </div>
+                }
+                <div class="header-actions">
+                    @if (role == "zone")
+                    {
+                        <form class="zone-selector" method="get" action="/zone/dashboard">
+                            <label for="zoneId">Selected zone</label>
+                            <select id="zoneId" name="zoneId" aria-label="Select Zone Admin preview zone" data-zone-selector>
+                                <option value="">Select a zone</option>
+                                @foreach (var zone in pageModel?.Zones ?? [])
+                                {
+                                    <option value="@zone.Id" selected="@(selectedZoneId == zone.Id)">@zone.Name</option>
+                                }
+                            </select>
+                            <noscript><button class="btn btn-secondary" type="submit">Apply</button></noscript>
+                        </form>
+                    }
+                    <button type="button" id="themeToggle" title="Toggle theme">☀</button>
+                    <select aria-label="Language"><option>English</option><option>हिंदी</option></select>
+                    @if (!isAccountPage)
+                    {
+                        <a class="notification" href="/user/alerts" title="Notifications">♢ <b>3</b></a>
+                    <div class="profile-menu">
+                        <button type="button" id="profileMenuButton">Profile ▾</button>
+                        <div class="profile-dropdown" id="profileDropdown">
+                            <a href="/user/profile">Profile</a>
+                            <a href="/user/profile">Settings</a>
+                            <a href="/login">Logout</a>
+                        </div>
+                    </div>
+                    }
+                </div>
+            </header>
+            <main role="main">@RenderBody()</main>
+        </div>
+    </div>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

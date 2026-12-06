@@ -1,0 +1,183 @@
+using MDMS.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace MDMS.Infrastructure.Persistence;
+
+internal sealed class ZoneConfiguration : IEntityTypeConfiguration<Zone>
+{
+    public void Configure(EntityTypeBuilder<Zone> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Name).HasMaxLength(120).IsRequired();
+        b.Property(x => x.Code).HasMaxLength(20).IsRequired();
+        b.Property(x => x.Region).HasMaxLength(120).IsRequired();
+        b.HasIndex(x => x.Code).IsUnique();
+    }
+}
+
+internal sealed class ZoneAdminConfiguration : IEntityTypeConfiguration<ZoneAdmin>
+{
+    public void Configure(EntityTypeBuilder<ZoneAdmin> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.FullName).HasMaxLength(160).IsRequired();
+        b.Property(x => x.Email).HasMaxLength(254).IsRequired();
+        b.Property(x => x.EmployeeNumber).HasMaxLength(30).IsRequired();
+        b.HasIndex(x => x.Email).IsUnique();
+        b.HasOne(x => x.Zone).WithMany(x => x.Admins).HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
+{
+    public void Configure(EntityTypeBuilder<Customer> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.CustomerNumber).HasMaxLength(30).IsRequired();
+        b.Property(x => x.FullName).HasMaxLength(160).IsRequired();
+        b.Property(x => x.Email).HasMaxLength(254).IsRequired();
+        b.Property(x => x.Phone).HasMaxLength(30).IsRequired();
+        b.Property(x => x.Address).HasMaxLength(300).IsRequired();
+        b.HasIndex(x => x.CustomerNumber).IsUnique();
+        b.HasOne(x => x.Zone).WithMany(x => x.Customers).HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class MeterConfiguration : IEntityTypeConfiguration<Meter>
+{
+    public void Configure(EntityTypeBuilder<Meter> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.SerialNumber).HasMaxLength(40).IsRequired();
+        b.Property(x => x.MeterType).HasMaxLength(40).IsRequired();
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        b.HasIndex(x => x.SerialNumber).IsUnique();
+        b.HasOne(x => x.Customer).WithMany(x => x.Meters).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class MeterReadingConfiguration : IEntityTypeConfiguration<MeterReading>
+{
+    public void Configure(EntityTypeBuilder<MeterReading> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.ConsumptionKwh).HasPrecision(12, 2);
+        b.Property(x => x.CumulativeKwh).HasPrecision(14, 2);
+        b.HasIndex(x => new { x.MeterId, x.ReadAt }).IsUnique();
+        b.HasOne(x => x.Meter).WithMany(x => x.Readings).HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class BillConfiguration : IEntityTypeConfiguration<Bill>
+{
+    public void Configure(EntityTypeBuilder<Bill> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.BillNumber).HasMaxLength(40).IsRequired();
+        b.Property(x => x.ConsumptionKwh).HasPrecision(12, 2);
+        b.Property(x => x.Amount).HasPrecision(12, 2);
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        b.HasIndex(x => x.BillNumber).IsUnique();
+        b.HasOne(x => x.Customer).WithMany(x => x.Bills).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class AlertConfiguration : IEntityTypeConfiguration<Alert>
+{
+    public void Configure(EntityTypeBuilder<Alert> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Title).HasMaxLength(160).IsRequired();
+        b.Property(x => x.Description).HasMaxLength(1000).IsRequired();
+        b.Property(x => x.Severity).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        b.HasOne(x => x.Meter).WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notification>
+{
+    public void Configure(EntityTypeBuilder<Notification> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Title).HasMaxLength(160).IsRequired();
+        b.Property(x => x.Message).HasMaxLength(1000).IsRequired();
+        b.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+        b.HasOne(x => x.Customer).WithMany(x => x.Notifications).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
+{
+    public void Configure(EntityTypeBuilder<AuditLog> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Actor).HasMaxLength(160).IsRequired();
+        b.Property(x => x.Action).HasMaxLength(100).IsRequired();
+        b.Property(x => x.EntityType).HasMaxLength(100).IsRequired();
+        b.Property(x => x.EntityId).HasMaxLength(100).IsRequired();
+        b.Property(x => x.Details).HasMaxLength(2000).IsRequired();
+        b.HasIndex(x => x.OccurredAt);
+    }
+}
+
+internal sealed class SettingConfiguration : IEntityTypeConfiguration<SystemSetting>
+{
+    public void Configure(EntityTypeBuilder<SystemSetting> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Key).HasMaxLength(100).IsRequired();
+        b.Property(x => x.Value).HasMaxLength(1000).IsRequired();
+        b.Property(x => x.Description).HasMaxLength(300).IsRequired();
+        b.HasIndex(x => x.Key).IsUnique();
+    }
+}
+
+internal sealed class PreferenceConfiguration : IEntityTypeConfiguration<CustomerPreference>
+{
+    public void Configure(EntityTypeBuilder<CustomerPreference> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Key).HasMaxLength(100).IsRequired();
+        b.Property(x => x.Value).HasMaxLength(500).IsRequired();
+        b.HasIndex(x => new { x.CustomerId, x.Key }).IsUnique();
+        b.HasOne(x => x.Customer).WithMany(x => x.Preferences).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class BillDayConfiguration : IEntityTypeConfiguration<BillDay>
+{
+    public void Configure(EntityTypeBuilder<BillDay> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.ReadingKwh).HasPrecision(14, 2);
+        b.Property(x => x.ConsumptionKwh).HasPrecision(12, 2);
+        b.Property(x => x.Cost).HasPrecision(12, 2);
+        b.HasIndex(x => new { x.BillId, x.Date }).IsUnique();
+        b.HasOne(x => x.Bill).WithMany(x => x.BillDays).HasForeignKey(x => x.BillId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class ZoneSettingConfiguration : IEntityTypeConfiguration<ZoneSetting>
+{
+    public void Configure(EntityTypeBuilder<ZoneSetting> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.HighConsumptionThreshold).HasPrecision(12, 2);
+        b.Property(x => x.LowConsumptionThreshold).HasPrecision(12, 2);
+        b.HasIndex(x => x.ZoneId).IsUnique();
+        b.HasOne(x => x.Zone).WithOne().HasForeignKey<ZoneSetting>(x => x.ZoneId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class EnterpriseSettingConfiguration : IEntityTypeConfiguration<EnterpriseSetting>
+{
+    public void Configure(EntityTypeBuilder<EnterpriseSetting> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.TimeZone).HasMaxLength(100).IsRequired();
+        b.Property(x => x.DefaultLanguage).HasMaxLength(30).IsRequired();
+        b.Property(x => x.Currency).HasMaxLength(10).IsRequired();
+    }
+}

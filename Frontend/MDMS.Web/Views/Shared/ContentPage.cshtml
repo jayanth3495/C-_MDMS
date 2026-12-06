@@ -1,0 +1,55 @@
+@model MDMS.Web.ViewModels.PageViewModel
+@using System.Text.Json
+
+<section class="page-header">
+  <div>
+    <h1>@Model.Title</h1>
+    <p>@Model.Subtitle</p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-primary refresh-button" id="refreshButton" onclick="refreshPage(this)">
+      <span class="refresh-icon" aria-hidden="true">↻</span>
+      <span>Refresh</span>
+    </button>
+  </div>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+  <div class="alert-state">
+    <strong>Unable to load live data</strong>
+    <p>@Model.ErrorMessage</p>
+    @if (!string.IsNullOrWhiteSpace(Model.ApiPath))
+    {
+      <p class="api-path">Requested: @Model.ApiPath</p>
+    }
+  </div>
+}
+else if (Model.ZoneSelectionRequired)
+{
+  <div class="empty-state selection-state">
+    <span class="selection-icon" aria-hidden="true">◎</span>
+    @if (Model.Zones.Count == 0)
+    {
+      <h2>No zones are available</h2>
+      <p>Zones could not be found in the database. Add zone records before using the Zone Admin preview.</p>
+    }
+    else
+    {
+      <h2>Select a zone to continue</h2>
+      <p>Choose an available zone from the header to view its dashboard, customers, meters, alerts and settings.</p>
+    }
+  </div>
+}
+else if (Model.Data is JsonElement data)
+{
+  <div id="mdms-content" data-role="@ViewData["Role"]"></div>
+  <script id="mdms-api-data" type="application/json">@Html.Raw(JsonSerializer.Serialize(data))</script>
+}
+else
+{
+  <div class="empty-state">
+    <h2>No data available</h2>
+    <p>The API returned an empty result.</p>
+  </div>
+}

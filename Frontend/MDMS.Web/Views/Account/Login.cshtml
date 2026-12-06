@@ -1,0 +1,15 @@
+<section class="auth-card login-card">
+  <h1>Welcome to MDMS</h1>
+  <form action="/user/dashboard" method="get" novalidate>
+    <label>Email<input type="email" required /></label>
+    <label>Password<span class="password-row"><input id="password" type="password" required /><button type="button" onclick="togglePassword('password')">Show</button></span></label>
+    <label class="check"><input type="checkbox" /> Remember me</label>
+    <a href="/forgot-password">Forgot Password?</a>
+    <button class="btn btn-primary" type="submit">Login preview</button>
+  </form>
+  <div class="role-preview">
+    <a href="/user/dashboard">Customer preview</a>
+    <a href="/zone/dashboard">Zone Admin preview</a>
+    <a href="/enterprise/dashboard">Enterprise Admin preview</a>
+  </div>
+</section>

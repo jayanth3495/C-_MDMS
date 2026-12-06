@@ -1,0 +1,77 @@
+@MDMS.API_HostAddress = http://localhost:5231
+
+### Zone list and detail
+GET {{MDMS.API_HostAddress}}/api/zones?page=1&pageSize=10
+Accept: application/json
+
+###
+GET {{MDMS.API_HostAddress}}/api/zones/1
+Accept: application/json
+
+### Customer list, search and detail
+GET {{MDMS.API_HostAddress}}/api/customers?page=1&pageSize=25&zoneId=1&search=Aarav
+Accept: application/json
+
+###
+GET {{MDMS.API_HostAddress}}/api/customers/1
+Accept: application/json
+
+### Meter list, detail and readings
+GET {{MDMS.API_HostAddress}}/api/meters?page=1&pageSize=25&zoneId=1
+Accept: application/json
+
+###
+GET {{MDMS.API_HostAddress}}/api/meters/1
+Accept: application/json
+
+###
+GET {{MDMS.API_HostAddress}}/api/meters/1/readings?page=1&pageSize=12
+Accept: application/json
+
+### Readings across meters
+GET {{MDMS.API_HostAddress}}/api/readings?page=1&pageSize=25&customerId=1
+Accept: application/json
+
+### Bills
+GET {{MDMS.API_HostAddress}}/api/bills?page=1&pageSize=25&customerId=1&status=Unpaid
+Accept: application/json
+
+###
+GET {{MDMS.API_HostAddress}}/api/bills/1
+Accept: application/json
+
+### Alerts
+GET {{MDMS.API_HostAddress}}/api/alerts?page=1&pageSize=25&zoneId=1&status=Open
+Accept: application/json
+
+### Notifications
+GET {{MDMS.API_HostAddress}}/api/notifications?page=1&pageSize=25&customerId=1&isRead=false
+Accept: application/json
+
+### Audit logs
+GET {{MDMS.API_HostAddress}}/api/audit-logs?page=1&pageSize=25&entityType=Billing
+Accept: application/json
+
+### Settings and preferences
+GET {{MDMS.API_HostAddress}}/api/settings
+Accept: application/json
+
+###
+GET {{MDMS.API_HostAddress}}/api/preferences?page=1&pageSize=25&customerId=1
+Accept: application/json
+
+### Role dashboards
+GET {{MDMS.API_HostAddress}}/api/dashboards/admin
+Accept: application/json
+
+###
+GET {{MDMS.API_HostAddress}}/api/dashboards/zone-admin/1
+Accept: application/json
+
+###
+GET {{MDMS.API_HostAddress}}/api/dashboards/customer/1
+Accept: application/json
+
+### Missing IDs return a Problem Details 404
+GET {{MDMS.API_HostAddress}}/api/zones/99999
+Accept: application/json
