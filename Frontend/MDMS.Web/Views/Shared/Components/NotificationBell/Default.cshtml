@@ -1,0 +1,42 @@
+﻿@model MDMS.Web.ViewModels.NotificationBellViewModel
+<details class="notification-menu">
+  <summary class="notification" aria-label="Notifications">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
+    @if (Model.UnreadCount > 0) { <b>@Model.UnreadCount</b> }
+  </summary>
+  <div class="notification-dropdown">
+    <div class="notification-dropdown-header"><strong>Notifications</strong>
+      @if (Model.UnreadCount > 0)
+      {
+        <form action="/notifications/mark-all" method="post">
+          @Html.AntiForgeryToken()
+          <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+          <button type="submit" class="notification-action">Mark all read</button>
+        </form>
+      }
+    </div>
+    @if (Model.IsUnavailable)
+    {
+      <p class="notification-empty">Notifications are temporarily unavailable.</p>
+    }
+    else if (Model.Items.Count == 0)
+    {
+      <p class="notification-empty">You’re all caught up.</p>
+    }
+    else
+    {
+      @foreach (var item in Model.Items)
+      {
+        <article class="notification-item">
+          <div><strong>@item.Title</strong><p>@item.Message</p><time>@item.CreatedAt</time></div>
+          <form action="/notifications/@item.Id/read" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <button type="submit" class="notification-action">Mark read</button>
+          </form>
+        </article>
+      }
+    }
+    <a class="notification-all-link" href="@Model.NotificationsUrl">View all notifications</a>
+  </div>
+</details>

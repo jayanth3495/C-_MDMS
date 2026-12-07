@@ -1,0 +1,17 @@
+@model MDMS.Web.ViewModels.AccountSetupViewModel
+<section class="auth-card">
+  <h1>Set Up Your MDMS Account</h1>
+  <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+  <form asp-action="SetupAccount" method="post">
+    @Html.AntiForgeryToken()
+    <input asp-for="UserId" type="hidden" />
+    <input asp-for="Token" type="hidden" />
+    <label asp-for="NewPassword">Create password</label>
+    <input asp-for="NewPassword" type="password" autocomplete="new-password" required />
+    <span asp-validation-for="NewPassword" class="text-danger"></span>
+    <label asp-for="ConfirmPassword">Confirm password</label>
+    <input asp-for="ConfirmPassword" type="password" autocomplete="new-password" required />
+    <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
+    <button class="btn btn-primary" type="submit">Activate Account</button>
+  </form>
+</section>

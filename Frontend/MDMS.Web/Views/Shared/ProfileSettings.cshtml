@@ -1,28 +1,37 @@
-@model MDMS.Web.ViewModels.PageViewModel
-<section class="page-header">
-  <div><h1>@Model.Title</h1><p>@Model.Subtitle</p></div>
-</section>
-<section class="mdms-card">
-  <div class="profile-tabs">
-    <h2>Profile</h2>
-    <label>Name<input type="text" value="Demo Customer" /></label>
-    <label>Email<input type="email" value="customer@mdms.demo" /></label>
-    <label>Phone<input type="tel" value="+91 90000 00000" /></label>
-  </div>
-  <hr />
-  <div>
-    <h2>Security</h2>
-    <form onsubmit="event.preventDefault(); alert('Phase 1 preview - password is not changed');">
-      <label>Current password<input type="password" /></label>
-      <label>New password<input type="password" minlength="8" /></label>
-      <label>Confirm password<input type="password" minlength="8" /></label>
-      <button class="btn btn-primary">Update Preview</button>
+@model MDMS.Web.ViewModels.ProfileSettingsViewModel
+<section class="page-header"><div><h1>Profile &amp; Settings</h1><p>Profile, password and notification preferences</p></div></section>
+@if (!string.IsNullOrWhiteSpace(Model.Message)) { <div class="alert alert-success" role="status">@Model.Message</div> }
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage)) { <div class="alert alert-danger" role="alert">@Model.ErrorMessage</div> }
+<div class="profile-settings-grid">
+  <section class="mdms-card profile-settings-card">
+    <div class="settings-card-heading"><span class="settings-card-icon" aria-hidden="true">◎</span><div><h2>Personal information</h2><p>Keep your contact details up to date.</p></div></div>
+    <form asp-action="UpdateProfile" method="post" class="settings-form">
+      @Html.AntiForgeryToken()
+      <label asp-for="FullName">Full name<input asp-for="FullName" autocomplete="name" required /></label>
+      <span asp-validation-for="FullName" class="text-danger"></span>
+      <label>Email address<input value="@Model.Email" type="email" readonly /></label>
+      <label asp-for="Phone">Phone number<input asp-for="Phone" autocomplete="tel" /></label>
+      <label asp-for="Address">Address<textarea asp-for="Address" rows="3"></textarea></label>
+      <button class="btn btn-primary" type="submit">Save profile</button>
     </form>
-  </div>
-  <hr />
-  <div>
-    <h2>Notifications</h2>
-    <label><input type="checkbox" checked /> Email notifications</label>
-    <label><input type="checkbox" checked /> SMS notifications</label>
-  </div>
-</section>
+  </section>
+  <section class="mdms-card profile-settings-card">
+    <div class="settings-card-heading"><span class="settings-card-icon" aria-hidden="true">♢</span><div><h2>Notification preferences</h2><p>Choose which account updates you receive.</p></div></div>
+    <form asp-action="UpdatePreferences" method="post" class="settings-form preference-form">
+      @Html.AntiForgeryToken()
+      <label class="preference-option"><span><strong>Email notifications</strong><small>Receive important updates by email.</small></span><input asp-for="EmailNotificationsEnabled" /></label>
+      <label class="preference-option"><span><strong>SMS notifications</strong><small>SMS delivery depends on provider configuration.</small></span><input asp-for="SmsNotificationsEnabled" /></label>
+      <button class="btn btn-primary" type="submit">Save preferences</button>
+    </form>
+  </section>
+  <section class="mdms-card profile-settings-card password-settings-card">
+    <div class="settings-card-heading"><span class="settings-card-icon" aria-hidden="true">⌑</span><div><h2>Change password</h2><p>Use at least 12 characters with mixed character types.</p></div></div>
+    <form asp-action="ChangePassword" method="post" class="settings-form">
+      @Html.AntiForgeryToken()
+      <label>Current password<input name="CurrentPassword" type="password" autocomplete="current-password" required /></label>
+      <label>New password<input name="NewPassword" type="password" minlength="12" autocomplete="new-password" required /></label>
+      <label>Confirm new password<input name="ConfirmPassword" type="password" minlength="12" autocomplete="new-password" required /></label>
+      <button class="btn btn-primary" type="submit">Update password</button>
+    </form>
+  </section>
+</div>

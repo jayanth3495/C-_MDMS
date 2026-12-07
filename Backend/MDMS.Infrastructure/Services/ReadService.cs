@@ -19,45 +19,89 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
         return new PageResponse<TDto>(items, page, pageSize, total);
     }
 
-    public Task<PageResponse<ZoneResponse>> GetZonesAsync(int page, int pageSize, CancellationToken ct) =>
-        PageAsync(db.Zones.AsNoTracking().OrderBy(x => x.Name), page, pageSize,
-            x => new ZoneResponse(x.Id, x.Name, x.Code, x.Region, x.Customers.Count), ct);
+    public Task<PageResponse<ZoneResponse>> GetZonesAsync(int page, int pageSize, CancellationToken ct, string? search = null, bool? isActive = null, string? sortBy = null, bool sortDescending = false)
+    {
+        var query = db.Zones.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Name.Contains(term) || x.Code.Contains(term) || x.Region.Contains(term));
+        }
+        if (isActive.HasValue) query = query.Where(x => x.IsActive == isActive.Value);
+        var ordered = (sortBy?.Trim().ToLowerInvariant(), sortDescending) switch
+        {
+            ("code", true) => query.OrderByDescending(x => x.Code), ("code", false) => query.OrderBy(x => x.Code),
+            ("region", true) => query.OrderByDescending(x => x.Region), ("region", false) => query.OrderBy(x => x.Region),
+            ("customers", true) => query.OrderByDescending(x => x.Customers.Count), ("customers", false) => query.OrderBy(x => x.Customers.Count),
+            ("active", true) => query.OrderByDescending(x => x.IsActive), ("active", false) => query.OrderBy(x => x.IsActive),
+            ("id", true) => query.OrderByDescending(x => x.Id), ("id", false) => query.OrderBy(x => x.Id),
+            (_, true) => query.OrderByDescending(x => x.Name), _ => query.OrderBy(x => x.Name)
+        };
+        return PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
+            x => new ZoneResponse(x.Id, x.Name, x.Code, x.Region, x.Customers.Count, x.Latitude, x.Longitude, x.IsActive), ct);
+    }
 
     public Task<ZoneResponse?> GetZoneAsync(int id, CancellationToken ct) =>
         db.Zones.AsNoTracking().Where(x => x.Id == id)
-            .Select(x => new ZoneResponse(x.Id, x.Name, x.Code, x.Region, x.Customers.Count))
+            .Select(x => new ZoneResponse(x.Id, x.Name, x.Code, x.Region, x.Customers.Count, x.Latitude, x.Longitude, x.IsActive))
             .SingleOrDefaultAsync(ct);
 
-    public async Task<PageResponse<CustomerResponse>> GetCustomersAsync(int page, int pageSize, int? zoneId, string? search, CancellationToken ct)
+    public async Task<PageResponse<CustomerResponse>> GetCustomersAsync(int page, int pageSize, int? zoneId, string? search, CancellationToken ct, bool? isActive = null, string? sortBy = null, bool sortDescending = false)
     {
         var query = db.Customers.AsNoTracking().AsQueryable();
         if (zoneId.HasValue) query = query.Where(x => x.ZoneId == zoneId.Value);
+        if (isActive.HasValue) query = query.Where(x => x.IsActive == isActive.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
             query = query.Where(x => x.FullName.Contains(term) || x.CustomerNumber.Contains(term) || x.Email.Contains(term));
         }
-        return await PageAsync(query.OrderBy(x => x.CustomerNumber), page, pageSize,
-            x => new CustomerResponse(x.Id, x.ZoneId, x.Zone!.Name, x.CustomerNumber, x.FullName, x.Email, x.Phone, x.Address, x.CreatedAt), ct);
+        var ordered = (sortBy?.Trim().ToLowerInvariant(), sortDescending) switch
+        {
+            ("name", true) => query.OrderByDescending(x => x.FullName), ("name", false) => query.OrderBy(x => x.FullName),
+            ("email", true) => query.OrderByDescending(x => x.Email), ("email", false) => query.OrderBy(x => x.Email),
+            ("zone", true) => query.OrderByDescending(x => x.ZoneId), ("zone", false) => query.OrderBy(x => x.ZoneId),
+            ("created", true) => query.OrderByDescending(x => x.CreatedAt), ("created", false) => query.OrderBy(x => x.CreatedAt),
+            ("active", true) => query.OrderByDescending(x => x.IsActive), ("active", false) => query.OrderBy(x => x.IsActive),
+            ("id", true) => query.OrderByDescending(x => x.Id), ("id", false) => query.OrderBy(x => x.Id),
+            (_, true) => query.OrderByDescending(x => x.CustomerNumber), _ => query.OrderBy(x => x.CustomerNumber)
+        };
+        return await PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
+            x => new CustomerResponse(x.Id, x.ZoneId, x.Zone!.Name, x.CustomerNumber, x.FullName, x.Email, x.Phone, x.Address, x.CreatedAt, x.IsActive), ct);
     }
 
     public Task<CustomerResponse?> GetCustomerAsync(int id, CancellationToken ct) =>
         db.Customers.AsNoTracking().Where(x => x.Id == id)
-            .Select(x => new CustomerResponse(x.Id, x.ZoneId, x.Zone!.Name, x.CustomerNumber, x.FullName, x.Email, x.Phone, x.Address, x.CreatedAt))
+            .Select(x => new CustomerResponse(x.Id, x.ZoneId, x.Zone!.Name, x.CustomerNumber, x.FullName, x.Email, x.Phone, x.Address, x.CreatedAt, x.IsActive))
             .SingleOrDefaultAsync(ct);
 
-    public Task<PageResponse<MeterResponse>> GetMetersAsync(int page, int pageSize, int? customerId, int? zoneId, CancellationToken ct)
+    public Task<PageResponse<MeterResponse>> GetMetersAsync(int page, int pageSize, int? customerId, int? zoneId, CancellationToken ct, string? search = null, MeterStatus? status = null, string? sortBy = null, bool sortDescending = false)
     {
         var query = db.Meters.AsNoTracking().AsQueryable();
         if (customerId.HasValue) query = query.Where(x => x.CustomerId == customerId.Value);
         if (zoneId.HasValue) query = query.Where(x => x.Customer!.ZoneId == zoneId.Value);
-        return PageAsync(query.OrderBy(x => x.SerialNumber), page, pageSize,
-            x => new MeterResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.SerialNumber, x.MeterType, x.Status, x.InstalledAt), ct);
+        if (status.HasValue) query = query.Where(x => x.Status == status.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.SerialNumber.Contains(term) || x.Customer!.FullName.Contains(term));
+        }
+        var ordered = (sortBy?.Trim().ToLowerInvariant(), sortDescending) switch
+        {
+            ("status", true) => query.OrderByDescending(x => x.Status), ("status", false) => query.OrderBy(x => x.Status),
+            ("customer", true) => query.OrderByDescending(x => x.Customer!.FullName), ("customer", false) => query.OrderBy(x => x.Customer!.FullName),
+            ("zone", true) => query.OrderByDescending(x => x.ZoneId), ("zone", false) => query.OrderBy(x => x.ZoneId),
+            ("installed", true) => query.OrderByDescending(x => x.InstalledAt), ("installed", false) => query.OrderBy(x => x.InstalledAt),
+            ("id", true) => query.OrderByDescending(x => x.Id), ("id", false) => query.OrderBy(x => x.Id),
+            (_, true) => query.OrderByDescending(x => x.SerialNumber), _ => query.OrderBy(x => x.SerialNumber)
+        };
+        return PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
+            x => new MeterResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.ZoneId, x.Zone!.Name, x.SerialNumber, x.MeterType, x.Status, x.InstalledAt), ct);
     }
 
     public Task<MeterResponse?> GetMeterAsync(int id, CancellationToken ct) =>
         db.Meters.AsNoTracking().Where(x => x.Id == id)
-            .Select(x => new MeterResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.SerialNumber, x.MeterType, x.Status, x.InstalledAt))
+            .Select(x => new MeterResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.ZoneId, x.Zone!.Name, x.SerialNumber, x.MeterType, x.Status, x.InstalledAt))
             .SingleOrDefaultAsync(ct);
 
     public Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct)
@@ -69,13 +113,29 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
             x => new MeterReadingResponse(x.Id, x.MeterId, x.Meter!.SerialNumber, x.ReadAt, x.ConsumptionKwh, x.CumulativeKwh), ct);
     }
 
-    public Task<PageResponse<BillResponse>> GetBillsAsync(int page, int pageSize, int? customerId, int? zoneId, BillStatus? status, CancellationToken ct)
+    public Task<PageResponse<BillResponse>> GetBillsAsync(int page, int pageSize, int? customerId, int? zoneId, BillStatus? status, CancellationToken ct, string? search = null, int? month = null, int? year = null, string? sortBy = null, bool sortDescending = false)
     {
         var query = db.Bills.AsNoTracking().AsQueryable();
         if (customerId.HasValue) query = query.Where(x => x.CustomerId == customerId.Value);
         if (zoneId.HasValue) query = query.Where(x => x.Customer!.ZoneId == zoneId.Value);
         if (status.HasValue) query = query.Where(x => x.Status == status.Value);
-        return PageAsync(query.OrderByDescending(x => x.PeriodEnd), page, pageSize,
+        if (month.HasValue) query = query.Where(x => x.PeriodEnd.Month == month.Value);
+        if (year.HasValue) query = query.Where(x => x.PeriodEnd.Year == year.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.BillNumber.Contains(term) || x.Customer!.FullName.Contains(term));
+        }
+        var ordered = (sortBy?.Trim().ToLowerInvariant(), sortDescending) switch
+        {
+            ("customer", true) => query.OrderByDescending(x => x.Customer!.FullName), ("customer", false) => query.OrderBy(x => x.Customer!.FullName),
+            ("number", true) => query.OrderByDescending(x => x.BillNumber), ("number", false) => query.OrderBy(x => x.BillNumber),
+            ("amount", true) => query.OrderByDescending(x => x.Amount), ("amount", false) => query.OrderBy(x => x.Amount),
+            ("due", true) => query.OrderByDescending(x => x.DueAt), ("due", false) => query.OrderBy(x => x.DueAt),
+            ("status", true) => query.OrderByDescending(x => x.Status), ("status", false) => query.OrderBy(x => x.Status),
+            (_, false) => query.OrderBy(x => x.PeriodEnd), _ => query.OrderByDescending(x => x.PeriodEnd)
+        };
+        return PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
             x => new BillResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.BillNumber, x.PeriodStart, x.PeriodEnd, x.IssuedAt, x.DueAt, x.ConsumptionKwh, x.Amount, x.Status), ct);
     }
 
@@ -88,29 +148,75 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
         await db.BillDays.AsNoTracking().Where(x => x.BillId == billId).OrderBy(x => x.Date)
             .Select(x => new BillDayResponse(x.Date, x.ReadingKwh, x.ConsumptionKwh, x.Cost)).ToListAsync(ct);
 
-    public Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, AlertStatus? status, CancellationToken ct)
+    public Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, AlertStatus? status, CancellationToken ct, AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false)
     {
         var query = db.Alerts.AsNoTracking().AsQueryable();
         if (zoneId.HasValue) query = query.Where(x => x.Meter != null && x.Meter.Customer!.ZoneId == zoneId.Value);
         if (status.HasValue) query = query.Where(x => x.Status == status.Value);
-        return PageAsync(query.OrderByDescending(x => x.CreatedAt), page, pageSize,
+        if (severity.HasValue) query = query.Where(x => x.Severity == severity.Value);
+        if (meterId.HasValue) query = query.Where(x => x.MeterId == meterId.Value);
+        if (from.HasValue) query = query.Where(x => x.CreatedAt >= from.Value);
+        if (to.HasValue) query = query.Where(x => x.CreatedAt <= to.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Title.Contains(term) || x.Description.Contains(term));
+        }
+        var ordered = (sortBy?.Trim().ToLowerInvariant(), sortDescending) switch
+        {
+            ("severity", true) => query.OrderByDescending(x => x.Severity), ("severity", false) => query.OrderBy(x => x.Severity),
+            ("status", true) => query.OrderByDescending(x => x.Status), ("status", false) => query.OrderBy(x => x.Status),
+            ("title", true) => query.OrderByDescending(x => x.Title), ("title", false) => query.OrderBy(x => x.Title),
+            (_, false) => query.OrderBy(x => x.CreatedAt), _ => query.OrderByDescending(x => x.CreatedAt)
+        };
+        return PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
             x => new AlertResponse(x.Id, x.MeterId, x.Meter == null ? null : x.Meter.SerialNumber, x.Title, x.Description, x.Severity, x.Status, x.CreatedAt), ct);
     }
 
-    public Task<PageResponse<NotificationResponse>> GetNotificationsAsync(int page, int pageSize, int? customerId, bool? isRead, CancellationToken ct)
+    public Task<PageResponse<NotificationResponse>> GetNotificationsAsync(int page, int pageSize, int? customerId, int? zoneId, bool? isRead, CancellationToken ct, string? search = null, string? sortBy = null, bool sortDescending = true)
     {
         var query = db.Notifications.AsNoTracking().AsQueryable();
         if (customerId.HasValue) query = query.Where(x => x.CustomerId == customerId.Value);
+        if (zoneId.HasValue) query = query.Where(x => x.Customer!.ZoneId == zoneId.Value);
         if (isRead.HasValue) query = query.Where(x => x.IsRead == isRead.Value);
-        return PageAsync(query.OrderByDescending(x => x.CreatedAt), page, pageSize,
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Title.Contains(term) || x.Message.Contains(term));
+        }
+        var ordered = (sortBy?.Trim().ToLowerInvariant(), sortDescending) switch
+        {
+            ("title", true) => query.OrderByDescending(x => x.Title), ("title", false) => query.OrderBy(x => x.Title),
+            ("type", true) => query.OrderByDescending(x => x.Type), ("type", false) => query.OrderBy(x => x.Type),
+            ("read", true) => query.OrderByDescending(x => x.IsRead), ("read", false) => query.OrderBy(x => x.IsRead),
+            (_, false) => query.OrderBy(x => x.CreatedAt), _ => query.OrderByDescending(x => x.CreatedAt)
+        };
+        return PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
             x => new NotificationResponse(x.Id, x.CustomerId, x.Title, x.Message, x.Type, x.CreatedAt, x.IsRead), ct);
     }
 
-    public Task<PageResponse<AuditLogResponse>> GetAuditLogsAsync(int page, int pageSize, string? entityType, CancellationToken ct)
+    public Task<PageResponse<AuditLogResponse>> GetAuditLogsAsync(int page, int pageSize, string? entityType, CancellationToken ct, string? actor = null, string? action = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, string? search = null)
     {
         var query = db.AuditLogs.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(entityType)) query = query.Where(x => x.EntityType == entityType);
-        return PageAsync(query.OrderByDescending(x => x.OccurredAt), page, pageSize,
+        if (!string.IsNullOrWhiteSpace(actor)) query = query.Where(x => x.Actor.Contains(actor.Trim()));
+        if (!string.IsNullOrWhiteSpace(action)) query = query.Where(x => x.Action.Contains(action.Trim()));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Actor.Contains(term) || x.Action.Contains(term) || x.EntityType.Contains(term) || x.EntityId.Contains(term) || x.Details.Contains(term));
+        }
+        if (from.HasValue) query = query.Where(x => x.OccurredAt >= from.Value);
+        if (to.HasValue) query = query.Where(x => x.OccurredAt <= to.Value);
+        var ordered = (sortBy?.Trim().ToLowerInvariant(), sortDescending) switch
+        {
+            ("actor", true) => query.OrderByDescending(x => x.Actor), ("actor", false) => query.OrderBy(x => x.Actor),
+            ("action", true) => query.OrderByDescending(x => x.Action), ("action", false) => query.OrderBy(x => x.Action),
+            ("resource", true) => query.OrderByDescending(x => x.EntityType), ("resource", false) => query.OrderBy(x => x.EntityType),
+            ("id", true) => query.OrderByDescending(x => x.Id), ("id", false) => query.OrderBy(x => x.Id),
+            (_, false) => query.OrderBy(x => x.OccurredAt), _ => query.OrderByDescending(x => x.OccurredAt)
+        };
+        return PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
             x => new AuditLogResponse(x.Id, x.Actor, x.Action, x.EntityType, x.EntityId, x.Details, x.OccurredAt), ct);
     }
 

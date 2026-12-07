@@ -1,15 +1,19 @@
+@model MDMS.Web.ViewModels.LoginViewModel
 <section class="auth-card login-card">
+  <div class="auth-brand-mark" aria-hidden="true">⚡</div>
+  <p class="auth-eyebrow">SECURE CUSTOMER PORTAL</p>
   <h1>Welcome to MDMS</h1>
-  <form action="/user/dashboard" method="get" novalidate>
-    <label>Email<input type="email" required /></label>
-    <label>Password<span class="password-row"><input id="password" type="password" required /><button type="button" onclick="togglePassword('password')">Show</button></span></label>
-    <label class="check"><input type="checkbox" /> Remember me</label>
+  <p class="auth-description">Sign in to view your meter data, bills and account updates.</p>
+  <form action="/login" method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+    <label asp-for="Email">Email<input asp-for="Email" autocomplete="username" /></label>
+    <span asp-validation-for="Email" class="field-validation"></span>
+    <label asp-for="Password">Password<span class="password-row"><input asp-for="Password" autocomplete="current-password" /><button type="button" onclick="togglePassword('Password')">Show</button></span></label>
+    <span asp-validation-for="Password" class="field-validation"></span>
+    <label class="check"><input asp-for="RememberMe" /> Remember me</label>
     <a href="/forgot-password">Forgot Password?</a>
-    <button class="btn btn-primary" type="submit">Login preview</button>
+    <button class="btn btn-primary" type="submit">Sign in</button>
   </form>
-  <div class="role-preview">
-    <a href="/user/dashboard">Customer preview</a>
-    <a href="/zone/dashboard">Zone Admin preview</a>
-    <a href="/enterprise/dashboard">Enterprise Admin preview</a>
-  </div>
 </section>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

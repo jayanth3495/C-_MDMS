@@ -5,6 +5,7 @@ using MDMS.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MDMS.Infrastructure.Identity;
 
 namespace MDMS.Infrastructure;
 
@@ -27,6 +28,11 @@ public static class DependencyInjection
             options.UseNpgsql(connectionString));
         services.AddScoped<IReadRepository, EfReadRepository>();
         services.AddScoped<IReadService, MDMS.Application.ReadService>();
+        services.AddScoped<IAuthenticationService, IdentityAuthenticationService>();
+        services.AddScoped<IEmailService, SmtpEmailService>();
+        services.AddScoped<IAccountWorkflowService, AccountWorkflowService>();
+        services.AddScoped<IManagementService, ManagementService>();
+        services.AddScoped<IReportingService, ReportingService>();
 
         return services;
     }
