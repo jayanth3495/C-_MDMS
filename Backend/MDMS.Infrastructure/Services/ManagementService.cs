@@ -283,8 +283,16 @@ internal sealed class ManagementService(ApplicationDbContext db, UserManager<App
         var query = from user in db.Users.AsNoTracking()
                     join userRole in db.UserRoles.AsNoTracking() on user.Id equals userRole.UserId
                     join roleEntity in db.Roles.AsNoTracking() on userRole.RoleId equals roleEntity.Id
-                    select new UserResponse(user.Id, user.FullName, user.Email ?? string.Empty, roleEntity.Name ?? string.Empty,
-                        user.ZoneId, user.CustomerId, user.IsActive);
+                    select new
+                    {
+                        user.Id,
+                        user.FullName,
+                        Email = user.Email ?? string.Empty,
+                        Role = roleEntity.Name ?? string.Empty,
+                        user.ZoneId,
+                        user.CustomerId,
+                        user.IsActive
+                    };
         if (zoneId.HasValue) query = query.Where(x => x.ZoneId == zoneId.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -302,7 +310,9 @@ internal sealed class ManagementService(ApplicationDbContext db, UserManager<App
             ("id", true) => query.OrderByDescending(x => x.Id), ("id", false) => query.OrderBy(x => x.Id),
             (_, true) => query.OrderByDescending(x => x.FullName), _ => query.OrderBy(x => x.FullName)
         };
-        var items = await ordered.ThenBy(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var items = await ordered.ThenBy(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(x => new UserResponse(x.Id, x.FullName, x.Email, x.Role, x.ZoneId, x.CustomerId, x.IsActive))
+            .ToListAsync(ct);
         return new PageResponse<UserResponse>(items, page, pageSize, total);
     }
 
