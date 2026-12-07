@@ -1,32 +1,115 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using MDMS.Web.Services.ApiClient;
 using MDMS.Web.ViewModels;
 
 namespace MDMS.Web.Controllers;
 
+internal static class ApiPageQuery
+{
+    public static string Build(string path, int page, int pageSize, params (string Key, object? Value)[] filters)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, page).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["pageSize"] = Math.Clamp(pageSize, 1, 100).ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+        foreach (var (key, value) in filters)
+        {
+            if (value is null) continue;
+            query[key] = value switch
+            {
+                bool boolean => boolean.ToString().ToLowerInvariant(),
+                DateOnly date => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                IFormattable formattable => formattable.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+                _ => value.ToString()
+            };
+        }
+        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(path, query);
+    }
+}
+
+ [Authorize(Roles = "End-user")]
 public sealed class UserController(MdmsApiClient api) : Controller
 {
     [Route("/user/dashboard")]
     public Task<IActionResult> Dashboard(CancellationToken ct) => Page("Dashboard", "Customer consumption and billing overview", "/api/dashboard/end-user", "end-user", ct);
     [Route("/user/bills")]
-    public Task<IActionResult> Bills(CancellationToken ct) => Page("Bills & Payments", "Billing history and payment preview", "/api/bills", "end-user", ct);
+    public Task<IActionResult> Bills(int page = 1, int pageSize = 25, string? search = null, string? status = null,
+        int? month = null, int? year = null, string? sortBy = null, bool sortDescending = false, CancellationToken ct = default) =>
+        Page("Bills & Payments", "Billing history and balances",
+            ApiPageQuery.Build("/api/bills", page, pageSize, ("search", search), ("status", status), ("month", month), ("year", year), ("sortBy", sortBy), ("sortDescending", sortDescending)), "end-user", ct);
     [Route("/user/bills/{id:long}")]
-    public async Task<IActionResult> BillDetails(long id, CancellationToken ct) =>
+    public async Task<IActionResult> BillDetails(int id, CancellationToken ct) =>
         await PageResult("Bill Details", $"Bill {id}", $"/api/bills/{id}", "end-user", ct);
     [Route("/user/meters")]
-    public Task<IActionResult> MeterData(CancellationToken ct) => Page("Meter Data", "Usage readings and trends", "/api/meters", "end-user", ct);
+    public Task<IActionResult> MeterData(int page = 1, int pageSize = 25, string? search = null, string? status = null,
+        string? sortBy = null, bool sortDescending = false, CancellationToken ct = default) =>
+        Page("Meter Data", "Usage readings and trends",
+            ApiPageQuery.Build("/api/meters", page, pageSize, ("search", search), ("status", status), ("sortBy", sortBy), ("sortDescending", sortDescending)), "end-user", ct);
     [Route("/user/alerts")]
-    public Task<IActionResult> Alerts(CancellationToken ct) => Page("Alerts & Notifications", "Customer notifications", "/api/notifications", "end-user", ct);
+    public Task<IActionResult> Alerts(int page = 1, int pageSize = 25, string? search = null, bool? isRead = null,
+        string? sortBy = null, bool sortDescending = true, CancellationToken ct = default) =>
+        Page("Alerts & Notifications", "Customer notifications",
+            ApiPageQuery.Build("/api/notifications", page, pageSize, ("search", search), ("isRead", isRead), ("sortBy", sortBy), ("sortDescending", sortDescending)), "end-user", ct);
     [Route("/user/profile")]
-    public IActionResult Profile()
+    public async Task<IActionResult> Profile(CancellationToken ct)
     {
+        var data = await api.GetAsync("/api/settings/profile", ct);
         ViewData["Role"] = "end-user";
-        return View("ProfileSettings", new PageViewModel
+        return View("ProfileSettings", ReadProfile(data));
+    }
+
+    [HttpPost("/user/profile"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateProfile(ProfileSettingsViewModel model, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) { ViewData["Role"] = "end-user"; return View("ProfileSettings", model); }
+        if (!await api.PutStatusAsync("/api/settings/profile", new { model.FullName, model.Phone, model.Address }, ct))
+            model.ErrorMessage = "Profile changes could not be saved.";
+        else model.Message = "Profile updated.";
+        model.Email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? string.Empty;
+        ViewData["Role"] = "end-user";
+        return View("ProfileSettings", model);
+    }
+
+    [HttpPost("/user/profile/preferences"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdatePreferences(ProfileSettingsViewModel model, CancellationToken ct)
+    {
+        if (!await api.PutStatusAsync("/api/settings/preferences", new { model.EmailNotificationsEnabled, model.SmsNotificationsEnabled }, ct))
+            model.ErrorMessage = "Notification preferences could not be saved.";
+        else model.Message = "Notification preferences updated.";
+        model.Email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? string.Empty;
+        ViewData["Role"] = "end-user";
+        return View("ProfileSettings", model);
+    }
+
+    [HttpPost("/user/profile/password"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model, CancellationToken ct)
+    {
+        var profile = ReadProfile(await api.GetAsync("/api/settings/profile", ct));
+        if (!ModelState.IsValid || model.NewPassword != model.ConfirmPassword)
+            profile.ErrorMessage = "Check the password fields and make sure the new passwords match.";
+        else if (!await api.PostStatusAsync("/api/auth/change-password", new { model.CurrentPassword, model.NewPassword }, ct))
+            profile.ErrorMessage = "Password was not changed. Check your current password and the password policy.";
+        else profile.Message = "Password changed.";
+        ViewData["Role"] = "end-user";
+        return View("ProfileSettings", profile);
+    }
+
+    private static ProfileSettingsViewModel ReadProfile(JsonElement? value)
+    {
+        if (value is not { ValueKind: JsonValueKind.Object } json) return new() { ErrorMessage = "Profile data could not be loaded from the API." };
+        var user = json.TryGetProperty("user", out var userValue) ? userValue : default;
+        string ReadString(JsonElement source, string name) => source.ValueKind == JsonValueKind.Object && source.TryGetProperty(name, out var property) ? property.GetString() ?? string.Empty : string.Empty;
+        string? ReadOptional(JsonElement source, string name) => source.ValueKind == JsonValueKind.Object && source.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
+        bool ReadBool(string name) => json.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.True;
+        return new ProfileSettingsViewModel
         {
-            Title = "Profile & Settings",
-            Subtitle = "Profile, security and notification preferences"
-        });
+            FullName = ReadString(user, "fullName"), Email = ReadString(user, "email"),
+            Phone = ReadOptional(json, "phone"), Address = ReadOptional(json, "address"),
+            EmailNotificationsEnabled = ReadBool("emailNotificationsEnabled"), SmsNotificationsEnabled = ReadBool("smsNotificationsEnabled")
+        };
     }
     
     private async Task<IActionResult> Page(string title, string subtitle, string path, string role, CancellationToken ct) =>
@@ -47,6 +130,7 @@ public sealed class UserController(MdmsApiClient api) : Controller
     }
 }
 
+ [Authorize(Roles = "Zone Admin")]
 public sealed class ZoneController(MdmsApiClient api) : Controller
 {
     private const string ZonesApiPath = "/api/zones?page=1&pageSize=100";
@@ -56,24 +140,159 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
         ApiPage("Dashboard", "Zone overview", "/api/dashboard/zone", zoneId, ct);
 
     [Route("/zone/meters")]
-    public Task<IActionResult> Meters(int? zoneId, CancellationToken ct) =>
-        ApiPage("Meter Management", "Meters in the selected zone", "/api/meters", zoneId, ct);
+    public async Task<IActionResult> Meters(int? zoneId, int page = 1, int pageSize = 25, string? search = null, string? status = null,
+        string? sortBy = null, bool sortDescending = false, CancellationToken ct = default) =>
+        await LoadMeters(zoneId, page, pageSize, search, status, sortBy, sortDescending, ct);
+
+    private async Task<IActionResult> LoadMeters(int? zoneId, int page, int pageSize, string? search, string? status, string? sortBy, bool sortDescending, CancellationToken ct)
+    {
+        ViewData["MeterImportSummary"] = TempData["MeterImportSummary"];
+        var stagedId = TempData["MeterImportJobId"] as string;
+        if (Guid.TryParse(stagedId, out var jobId))
+        {
+            ViewData["MeterImportJobId"] = jobId;
+            var serializedErrors = HttpContext.Session.GetString($"meter-import-preview-errors:{jobId:N}");
+            ViewData["MeterImportErrors"] = serializedErrors is null ? Array.Empty<string>() :
+                System.Text.Json.JsonSerializer.Deserialize<string[]>(serializedErrors) ?? [];
+        }
+        return await ApiPage("Meter Management", "Meters in the selected zone",
+            ApiPageQuery.Build("/api/meters", page, pageSize, ("search", search), ("status", status), ("sortBy", sortBy), ("sortDescending", sortDescending)), zoneId, ct);
+    }
+
+    [HttpPost("/zone/meters/import"), ValidateAntiForgeryToken, RequestSizeLimit(5_500_000)]
+    public async Task<IActionResult> ImportMeters(IFormFile file, int? zoneId, CancellationToken ct) =>
+        await PreviewImport(file, zoneId, "meters", "MeterImport", "/zone/meters", ct);
+
+    [HttpPost("/zone/meters/import/confirm"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmMeterImport(Guid jobId, int? zoneId, CancellationToken ct) =>
+        await ConfirmImport(jobId, zoneId, "meters", "MeterImport", "/zone/meters", ct);
+
+    private async Task<IActionResult> PreviewImport(IFormFile file, int? zoneId, string kind, string key, string redirect, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0) TempData[$"{key}Summary"] = "Choose a CSV file before importing.";
+        else
+        {
+            var result = await api.PostFileAsync($"/api/imports/{kind}/preview", file, ct);
+            if (result is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty("jobId", out var job) && Guid.TryParse(job.GetString(), out var jobId) &&
+                value.TryGetProperty("validCount", out var valid) && value.TryGetProperty("invalidCount", out var invalid))
+            {
+                TempData[$"{key}JobId"] = jobId.ToString("D");
+                TempData[$"{key}Summary"] = $"Preview ready: {valid.GetInt32()} valid, {invalid.GetInt32()} invalid. Review and confirm to import the valid rows.";
+                var previewErrors = value.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Array
+                    ? rows.EnumerateArray().Where(row => row.TryGetProperty("valid", out var isValid) && isValid.ValueKind == JsonValueKind.False)
+                        .Select(row => $"Row {row.GetProperty("row").GetInt32()}: {row.GetProperty("error").GetString()}").ToArray()
+                    : [];
+                HttpContext.Session.SetString($"{kind}-preview-errors:{jobId:N}", System.Text.Json.JsonSerializer.Serialize(previewErrors));
+            }
+            else TempData[$"{key}Summary"] = "Import preview could not be created. Check the CSV format and API availability.";
+        }
+        return Redirect(zoneId.HasValue ? $"{redirect}?zoneId={zoneId.Value}" : redirect);
+    }
+
+    private async Task<IActionResult> ConfirmImport(Guid jobId, int? zoneId, string kind, string key, string redirect, CancellationToken ct)
+    {
+        var result = await api.PostJsonAsync<JsonElement>($"/api/imports/{kind}/{jobId:D}/commit", new { }, ct);
+        HttpContext.Session.Remove($"{kind}-preview-errors:{jobId:N}");
+        if (result is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty("importedCount", out var imported) && value.TryGetProperty("failedCount", out var failed))
+            TempData[$"{key}Summary"] = $"Import complete: {imported.GetInt32()} imported, {failed.GetInt32()} failed. Details are recorded in the import audit.";
+        else TempData[$"{key}Summary"] = "Import could not be committed. The preview may have expired; upload the file again.";
+        return Redirect(zoneId.HasValue ? $"{redirect}?zoneId={zoneId.Value}" : redirect);
+    }
 
     [Route("/zone/meters/{id}")]
     public Task<IActionResult> MeterDetails(int id, int? zoneId, CancellationToken ct) =>
         ApiPage("Meter Details", $"Meter {id}", $"/api/meters/{id}", zoneId, ct);
 
     [Route("/zone/users")]
-    public Task<IActionResult> Users(int? zoneId, CancellationToken ct) =>
-        ApiPage("User Management", "Customers in the selected zone", "/api/customers", zoneId, ct);
+    public async Task<IActionResult> Users(int? zoneId, int page = 1, int pageSize = 25, string? search = null, bool? isActive = null,
+        string? sortBy = null, bool sortDescending = false, CancellationToken ct = default)
+    {
+        ViewData["ImportSummary"] = TempData["CustomerImportSummary"];
+        var stagedId = TempData["CustomerImportJobId"] as string;
+        if (Guid.TryParse(stagedId, out var jobId))
+        {
+            ViewData["CustomerImportJobId"] = jobId;
+            var serializedErrors = HttpContext.Session.GetString($"import-preview-errors:{jobId:N}");
+            ViewData["CustomerImportErrors"] = serializedErrors is null ? Array.Empty<string>() :
+                System.Text.Json.JsonSerializer.Deserialize<string[]>(serializedErrors) ?? [];
+        }
+        return await ApiPage("User Management", "Customers in the selected zone",
+            ApiPageQuery.Build("/api/customers", page, pageSize, ("search", search), ("isActive", isActive), ("sortBy", sortBy), ("sortDescending", sortDescending)), zoneId, ct);
+    }
+
+    [HttpPost("/zone/customers/import"), ValidateAntiForgeryToken, RequestSizeLimit(5_500_000)]
+    public async Task<IActionResult> ImportCustomers(IFormFile file, int? zoneId, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+            TempData["CustomerImportSummary"] = "Choose a CSV file before importing.";
+        else
+        {
+            var result = await api.PostFileAsync("/api/imports/customers/preview", file, ct);
+            if (result is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty("jobId", out var job) && Guid.TryParse(job.GetString(), out var jobId) &&
+                value.TryGetProperty("validCount", out var valid) && value.TryGetProperty("invalidCount", out var invalid))
+            {
+                TempData["CustomerImportJobId"] = jobId.ToString("D");
+                TempData["CustomerImportSummary"] = $"Preview ready: {valid.GetInt32()} valid, {invalid.GetInt32()} invalid. Review and confirm to import the valid rows.";
+                var previewErrors = value.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Array
+                    ? rows.EnumerateArray().Where(row => row.TryGetProperty("valid", out var isValid) && isValid.ValueKind == JsonValueKind.False)
+                        .Select(row => $"Row {row.GetProperty("row").GetInt32()}: {row.GetProperty("error").GetString()}").ToArray()
+                    : [];
+                HttpContext.Session.SetString($"import-preview-errors:{jobId:N}", System.Text.Json.JsonSerializer.Serialize(previewErrors));
+            }
+            else TempData["CustomerImportSummary"] = "Import preview could not be created. Check the CSV format and API availability.";
+        }
+        return Redirect(zoneId.HasValue ? $"/zone/users?zoneId={zoneId.Value}" : "/zone/users");
+    }
+
+    [HttpPost("/zone/customers/import/confirm"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmCustomerImport(Guid jobId, int? zoneId, CancellationToken ct)
+    {
+        var result = await api.PostJsonAsync<JsonElement>($"/api/imports/customers/{jobId:D}/commit", new { }, ct);
+        HttpContext.Session.Remove($"import-preview-errors:{jobId:N}");
+        if (result is { ValueKind: JsonValueKind.Object } value &&
+            value.TryGetProperty("importedCount", out var imported) && value.TryGetProperty("failedCount", out var failed))
+            TempData["CustomerImportSummary"] = $"Import complete: {imported.GetInt32()} imported, {failed.GetInt32()} failed. Details are recorded in the import audit.";
+        else TempData["CustomerImportSummary"] = "Import could not be committed. The preview may have expired; upload the file again.";
+        return Redirect(zoneId.HasValue ? $"/zone/users?zoneId={zoneId.Value}" : "/zone/users");
+    }
 
     [Route("/zone/reports")]
-    public Task<IActionResult> Reports(int? zoneId, CancellationToken ct) =>
-        ApiPage("Reports & Analytics", "Zone consumption analysis", "/api/dashboard/zone", zoneId, ct);
+    public Task<IActionResult> Reports(int? zoneId, string period = "month", DateOnly? startDate = null, DateOnly? endDate = null, int? meterId = null, CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var previousMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(-1);
+        var start = startDate ?? (period.ToLowerInvariant() switch
+        {
+            "day" => today,
+            "week" => today.AddDays(-6),
+            "year" => new DateOnly(today.Year, 1, 1),
+            _ => previousMonth
+        });
+        var end = endDate ?? (period.ToLowerInvariant() switch
+        {
+            "day" => start,
+            "week" => start.AddDays(6),
+            "year" => new DateOnly(start.Year, 12, 31),
+            _ => new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month))
+        });
+        ViewData["ReportStartDate"] = start.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        ViewData["ReportEndDate"] = end.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var path = ApiPageQuery.Build("/api/reports/consumption", 1, 1,
+            ("period", period), ("startDate", start), ("endDate", end), ("meterId", meterId));
+        return ApiPage("Reports & Analytics", "Zone consumption analysis", path, zoneId, ct);
+    }
 
     [Route("/zone/alerts")]
-    public Task<IActionResult> Alerts(int? zoneId, CancellationToken ct) =>
-        ApiPage("Alerts", "Zone alert activity", "/api/alerts", zoneId, ct);
+    public Task<IActionResult> Alerts(int? zoneId, int page = 1, int pageSize = 25, string? search = null, string? status = null,
+        string? severity = null, string? sortBy = null, bool sortDescending = true, CancellationToken ct = default) =>
+        ApiPage("Alerts", "Zone alert activity", ApiPageQuery.Build("/api/alerts", page, pageSize,
+            ("search", search), ("status", status), ("severity", severity), ("sortBy", sortBy), ("sortDescending", sortDescending)), zoneId, ct);
+
+    [Route("/zone/notifications")]
+    public Task<IActionResult> Notifications(int? zoneId, int page = 1, int pageSize = 25, string? search = null, bool? isRead = null,
+        string? sortBy = null, bool sortDescending = true, CancellationToken ct = default) =>
+        ApiPage("Notifications", "Zone notifications", ApiPageQuery.Build("/api/notifications", page, pageSize,
+            ("search", search), ("isRead", isRead), ("sortBy", sortBy), ("sortDescending", sortDescending)), zoneId, ct);
 
     [Route("/zone/settings")]
     public Task<IActionResult> Settings(int? zoneId, CancellationToken ct) =>
@@ -83,7 +302,10 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     {
         var zonesResponse = await api.GetAsync(ZonesApiPath, ct);
         var zones = ParseZones(zonesResponse);
-        var selectedZone = zoneId.HasValue ? zones.FirstOrDefault(zone => zone.Id == zoneId.Value) : null;
+        var assignedZoneId = int.TryParse(User.FindFirst("zone_id")?.Value, out var assignedId) ? assignedId : (int?)null;
+        var selectedZone = zoneId.HasValue
+            ? zones.FirstOrDefault(zone => zone.Id == zoneId.Value)
+            : zones.FirstOrDefault(zone => zone.Id == assignedZoneId) ?? zones.FirstOrDefault();
         var zoneUnavailable = zonesResponse is null;
         JsonElement? data = null;
         string? errorMessage = zoneUnavailable ? "Could not load zones from the Backend API." : null;
@@ -122,7 +344,13 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
             ErrorMessage = errorMessage,
             Zones = zones,
             SelectedZoneId = selectedZone?.Id,
-            ZoneSelectionRequired = selectedZone is null && errorMessage is null
+            ZoneSelectionRequired = selectedZone is null && errorMessage is null,
+            EnableCustomerImport = title == "User Management",
+            EnableMeterImport = title == "Meter Management",
+            CustomerImportJobId = ViewData["CustomerImportJobId"] as Guid?,
+            CustomerImportErrors = ViewData["CustomerImportErrors"] as IReadOnlyList<string> ?? [],
+            MeterImportJobId = ViewData["MeterImportJobId"] as Guid?,
+            MeterImportErrors = ViewData["MeterImportErrors"] as IReadOnlyList<string> ?? []
         });
     }
 
@@ -173,24 +401,80 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     }
 }
 
+ [Authorize(Roles = "Enterprise Admin")]
 public sealed class EnterpriseController(MdmsApiClient api) : Controller
 {
     [Route("/enterprise/dashboard")]
     public async Task<IActionResult> Dashboard(CancellationToken ct) => await ApiPage("Dashboard", "Organisation-wide overview", "/api/dashboard/enterprise", ct);
     [Route("/enterprise/zones")]
-    public async Task<IActionResult> Zones(CancellationToken ct) => await ApiPage("Zone Management", "Organisation zones", "/api/zones", ct);
+    public async Task<IActionResult> Zones(int page = 1, int pageSize = 25, string? search = null, bool? isActive = null,
+        string? sortBy = null, bool sortDescending = false, CancellationToken ct = default) =>
+        await ApiPage("Zone Management", "Organisation zones", ApiPageQuery.Build("/api/zones", page, pageSize,
+            ("search", search), ("isActive", isActive), ("sortBy", sortBy), ("sortDescending", sortDescending)), ct);
+    [Route("/enterprise/map")]
+    public async Task<IActionResult> Map(CancellationToken ct)
+    {
+        var result = await ApiPage("Enterprise map", "Zone locations and current operational indicators", "/api/reports/map", ct);
+        if (result is ViewResult view && view.Model is PageViewModel model) model.EnableZoneMap = true;
+        return result;
+    }
     [Route("/enterprise/zones/{id}")]
-    public async Task<IActionResult> ZoneDetails(string id, CancellationToken ct) => await ApiPage("Zone Details", $"Zone {id}", $"/api/zones/{Uri.EscapeDataString(id)}", ct);
+    public async Task<IActionResult> ZoneDetails(string id, CancellationToken ct)
+    {
+        var result = await ApiPage("Zone Details", $"Zone {id}", $"/api/zones/{Uri.EscapeDataString(id)}", ct);
+        if (result is ViewResult view && view.Model is PageViewModel model && int.TryParse(id, out var zoneId))
+        {
+            model.EnableZoneAdminProvisioning = true;
+            model.SelectedZoneId = zoneId;
+            ViewData["ZoneAdminProvisionMessage"] = TempData["ZoneAdminProvisionMessage"];
+        }
+        return result;
+    }
     [Route("/enterprise/meters")]
-    public async Task<IActionResult> Meters(CancellationToken ct) => await ApiPage("Meter Management", "Meters across all zones", "/api/meters", ct);
+    public async Task<IActionResult> Meters(int page = 1, int pageSize = 25, string? search = null, string? status = null,
+        string? sortBy = null, bool sortDescending = false, CancellationToken ct = default) =>
+        await ApiPage("Meter Management", "Meters across all zones", ApiPageQuery.Build("/api/meters", page, pageSize,
+            ("search", search), ("status", status), ("sortBy", sortBy), ("sortDescending", sortDescending)), ct);
     [Route("/enterprise/users")]
-    public async Task<IActionResult> Users(CancellationToken ct) => await ApiPage("User & Role Management", "Administrators and consumers", "/api/customers", ct);
+    public async Task<IActionResult> Users(int page = 1, int pageSize = 25, string? search = null, string? role = null, bool? isActive = null,
+        int? zoneId = null, string? sortBy = null, bool sortDescending = false, CancellationToken ct = default) =>
+        await ApiPage("User & Role Management", "Administrator and end-user accounts", ApiPageQuery.Build("/api/users", page, pageSize,
+            ("search", search), ("role", role), ("isActive", isActive), ("zoneId", zoneId), ("sortBy", sortBy), ("sortDescending", sortDescending)), ct);
     [Route("/enterprise/reports")]
-    public async Task<IActionResult> Reports(CancellationToken ct) => await ApiPage("Reports & Analytics", "Cross-zone consumption comparison", "/api/dashboard/enterprise", ct);
+    public async Task<IActionResult> Reports(string period = "month", DateOnly? startDate = null, DateOnly? endDate = null,
+        int? zoneId = null, int? meterId = null, CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var previousMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(-1);
+        var start = startDate ?? (period.ToLowerInvariant() switch
+        {
+            "day" => today, "week" => today.AddDays(-6), "year" => new DateOnly(today.Year, 1, 1), _ => previousMonth
+        });
+        var end = endDate ?? (period.ToLowerInvariant() switch
+        {
+            "day" => start, "week" => start.AddDays(6), "year" => new DateOnly(start.Year, 12, 31), _ => new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month))
+        });
+        ViewData["ReportStartDate"] = start.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        ViewData["ReportEndDate"] = end.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var path = ApiPageQuery.Build("/api/reports/consumption", 1, 1,
+            ("period", period), ("startDate", start), ("endDate", end), ("zoneId", zoneId), ("meterId", meterId));
+        return await ApiPage("Reports & Analytics", "Consumption trends from stored meter readings", path, ct);
+    }
     [Route("/enterprise/alerts")]
-    public async Task<IActionResult> Alerts(CancellationToken ct) => await ApiPage("Alerts", "Organisation alerts", "/api/alerts", ct);
+    public async Task<IActionResult> Alerts(int page = 1, int pageSize = 25, string? search = null, string? status = null,
+        string? severity = null, int? zoneId = null, string? sortBy = null, bool sortDescending = true, CancellationToken ct = default) =>
+        await ApiPage("Alerts", "Organisation alerts", ApiPageQuery.Build("/api/alerts", page, pageSize,
+            ("search", search), ("status", status), ("severity", severity), ("zoneId", zoneId), ("sortBy", sortBy), ("sortDescending", sortDescending)), ct);
+    [Route("/enterprise/notifications")]
+    public async Task<IActionResult> Notifications(int page = 1, int pageSize = 25, string? search = null, bool? isRead = null,
+        string? sortBy = null, bool sortDescending = true, CancellationToken ct = default) =>
+        await ApiPage("Notifications", "Organisation notifications", ApiPageQuery.Build("/api/notifications", page, pageSize,
+            ("search", search), ("isRead", isRead), ("sortBy", sortBy), ("sortDescending", sortDescending)), ct);
     [Route("/enterprise/audit")]
-    public async Task<IActionResult> Audit(CancellationToken ct) => await ApiPage("Audit Logs", "Recorded system activity", "/api/audit-logs", ct);
+    public async Task<IActionResult> Audit(int page = 1, int pageSize = 25, string? search = null, string? entityType = null, string? actor = null,
+        string? action = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = true, CancellationToken ct = default) =>
+        await ApiPage("Audit Logs", "Recorded system activity", ApiPageQuery.Build("/api/audit-logs", page, pageSize,
+            ("search", search), ("entityType", entityType), ("actor", actor), ("action", action), ("from", from), ("to", to), ("sortBy", sortBy), ("sortDescending", sortDescending)), ct);
     [Route("/enterprise/settings")]
     public async Task<IActionResult> Settings(CancellationToken ct) => await ApiPage("Settings & Configuration", "Enterprise policies", "/api/settings/enterprise", ct);
 

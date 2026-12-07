@@ -8,7 +8,10 @@ public class HomeController : Controller
 {
     public IActionResult Index()
     {
-        return RedirectToAction("Dashboard", "User");
+        if (!(User.Identity?.IsAuthenticated ?? false)) return Redirect("/login");
+        if (User.IsInRole("Enterprise Admin")) return Redirect("/enterprise/dashboard");
+        if (User.IsInRole("Zone Admin")) return Redirect("/zone/dashboard");
+        return Redirect("/user/dashboard");
     }
 
     public IActionResult Privacy()

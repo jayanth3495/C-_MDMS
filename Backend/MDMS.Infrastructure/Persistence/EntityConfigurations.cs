@@ -12,6 +12,8 @@ internal sealed class ZoneConfiguration : IEntityTypeConfiguration<Zone>
         b.Property(x => x.Name).HasMaxLength(120).IsRequired();
         b.Property(x => x.Code).HasMaxLength(20).IsRequired();
         b.Property(x => x.Region).HasMaxLength(120).IsRequired();
+        b.Property(x => x.Latitude).HasPrecision(9, 6);
+        b.Property(x => x.Longitude).HasPrecision(9, 6);
         b.HasIndex(x => x.Code).IsUnique();
     }
 }
@@ -40,6 +42,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         b.Property(x => x.Phone).HasMaxLength(30).IsRequired();
         b.Property(x => x.Address).HasMaxLength(300).IsRequired();
         b.HasIndex(x => x.CustomerNumber).IsUnique();
+        b.HasIndex(x => x.Email).IsUnique();
         b.HasOne(x => x.Zone).WithMany(x => x.Customers).HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -54,6 +57,7 @@ internal sealed class MeterConfiguration : IEntityTypeConfiguration<Meter>
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
         b.HasIndex(x => x.SerialNumber).IsUnique();
         b.HasOne(x => x.Customer).WithMany(x => x.Meters).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Zone).WithMany().HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -179,5 +183,31 @@ internal sealed class EnterpriseSettingConfiguration : IEntityTypeConfiguration<
         b.Property(x => x.TimeZone).HasMaxLength(100).IsRequired();
         b.Property(x => x.DefaultLanguage).HasMaxLength(30).IsRequired();
         b.Property(x => x.Currency).HasMaxLength(10).IsRequired();
+    }
+}
+
+internal sealed class ImportJobConfiguration : IEntityTypeConfiguration<ImportJob>
+{
+    public void Configure(EntityTypeBuilder<ImportJob> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Actor).HasMaxLength(160).IsRequired();
+        b.Property(x => x.FileName).HasMaxLength(255).IsRequired();
+        b.HasIndex(x => new { x.ZoneId, x.CreatedAt });
+        b.HasOne(x => x.Zone).WithMany().HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ImportRowConfiguration : IEntityTypeConfiguration<ImportRow>
+{
+    public void Configure(EntityTypeBuilder<ImportRow> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.ErrorMessage).HasMaxLength(1000);
+        b.HasIndex(x => new { x.ImportJobId, x.RowNumber }).IsUnique();
+        b.HasOne(x => x.ImportJob).WithMany(x => x.Rows).HasForeignKey(x => x.ImportJobId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.SetNull);
+        b.HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.SetNull);
     }
 }

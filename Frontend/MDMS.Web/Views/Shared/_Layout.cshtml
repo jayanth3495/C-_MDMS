@@ -4,6 +4,8 @@
     var selectedZoneId = pageModel?.SelectedZoneId;
     var zoneQuery = selectedZoneId.HasValue ? $"?zoneId={selectedZoneId.Value}" : string.Empty;
     var isAccountPage = string.Equals(ViewContext.RouteData.Values["controller"]?.ToString(), "Account", StringComparison.OrdinalIgnoreCase);
+    var userRole = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "";
+    var dashboardUrl = role switch { "enterprise" => "/enterprise/dashboard", "zone" => "/zone/dashboard", _ => "/user/dashboard" };
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -15,6 +17,10 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/MDMS.Web.styles.css" asp-append-version="true" />
+    @if ((pageModel?.EnableZoneMap ?? false) && !isAccountPage)
+    {
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    }
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -22,34 +28,37 @@
         @if (!isAccountPage)
         {
         <aside class="mdms-sidebar" id="sidebar">
-            <a class="brand" href="/user/dashboard"><span>MDMS</span></a>
+            <a class="brand" href="@dashboardUrl"><span>MDMS</span><small>Meter Data Management</small></a>
             @if (role == "zone")
             {
-                <nav>
+                <nav aria-label="Zone navigation">
                     <a href="@($"/zone/dashboard{zoneQuery}")">▦ Dashboard</a>
                     <a href="@($"/zone/meters{zoneQuery}")">◉ Meter Management</a>
                     <a href="@($"/zone/users{zoneQuery}")">♟ User Management</a>
                     <a href="@($"/zone/reports{zoneQuery}")">⌁ Reports &amp; Analytics</a>
                     <a href="@($"/zone/alerts{zoneQuery}")">! Alerts</a>
+                    <a href="@($"/zone/notifications{zoneQuery}")">♢ Notifications</a>
                     <a href="@($"/zone/settings{zoneQuery}")">⚙ Settings</a>
                 </nav>
             }
             else if (role == "enterprise")
             {
-                <nav>
+                <nav aria-label="Enterprise navigation">
                     <a href="/enterprise/dashboard">▦ Dashboard</a>
                     <a href="/enterprise/zones">◎ Zone Management</a>
+                    <a href="/enterprise/map">⌖ Enterprise Map</a>
                     <a href="/enterprise/meters">◉ Meter Management</a>
                     <a href="/enterprise/users">♟ User &amp; Role Management</a>
                     <a href="/enterprise/reports">⌁ Reports &amp; Analytics</a>
                     <a href="/enterprise/alerts">! Alerts</a>
+                    <a href="/enterprise/notifications">♢ Notifications</a>
                     <a href="/enterprise/audit">≡ Audit Logs</a>
                     <a href="/enterprise/settings">⚙ Settings &amp; Configuration</a>
                 </nav>
             }
             else
             {
-                <nav>
+                <nav aria-label="Customer navigation">
                     <a href="/user/dashboard">▦ Dashboard</a>
                     <a href="/user/bills">▤ Bills &amp; Payments</a>
                     <a href="/user/meters">◉ Meter Data</a>
@@ -57,48 +66,57 @@
                 </nav>
             }
         </aside>
+        <button class="sidebar-backdrop" type="button" aria-label="Close navigation" onclick="closeSidebar()"></button>
         }
         <div class="mdms-main">
             <header class="mdms-header">
                 @if (!isAccountPage)
                 {
-                    <button class="menu-toggle" type="button" aria-label="Toggle sidebar" onclick="toggleSidebar()">☰</button>
+                    <button class="menu-toggle" type="button" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="sidebar" onclick="toggleSidebar()">☰</button>
                 }
                 @if (!isAccountPage)
                 {
                 <div class="role-switcher">
-                    <span>Preview role</span>
-                    <a href="/user/dashboard">Customer</a>
-                    <a href="@($"/zone/dashboard{zoneQuery}")">Zone</a>
-                    <a href="/enterprise/dashboard">Enterprise</a>
+                    <span class="role-label">@userRole</span>
                 </div>
                 }
                 <div class="header-actions">
                     @if (role == "zone")
                     {
-                        <form class="zone-selector" method="get" action="/zone/dashboard">
-                            <label for="zoneId">Selected zone</label>
-                            <select id="zoneId" name="zoneId" aria-label="Select Zone Admin preview zone" data-zone-selector>
-                                <option value="">Select a zone</option>
+                        <div class="zone-selector" aria-label="Selected zone">
+                            <label for="zoneSelector">Selected zone</label>
+                            <select id="zoneSelector" data-zone-selector aria-label="Select zone">
                                 @foreach (var zone in pageModel?.Zones ?? [])
                                 {
                                     <option value="@zone.Id" selected="@(selectedZoneId == zone.Id)">@zone.Name</option>
                                 }
                             </select>
-                            <noscript><button class="btn btn-secondary" type="submit">Apply</button></noscript>
-                        </form>
+                        </div>
                     }
-                    <button type="button" id="themeToggle" title="Toggle theme">☀</button>
+                    <button type="button" id="themeToggle" class="theme-toggle" title="Switch theme" aria-label="Switch theme"><span class="theme-icon" aria-hidden="true">☾</span></button>
                     <select aria-label="Language"><option>English</option><option>हिंदी</option></select>
                     @if (!isAccountPage)
                     {
-                        <a class="notification" href="/user/alerts" title="Notifications">♢ <b>3</b></a>
+                        @await Component.InvokeAsync("NotificationBell")
                     <div class="profile-menu">
                         <button type="button" id="profileMenuButton">Profile ▾</button>
                         <div class="profile-dropdown" id="profileDropdown">
-                            <a href="/user/profile">Profile</a>
-                            <a href="/user/profile">Settings</a>
-                            <a href="/login">Logout</a>
+                            @if (userRole == "End-user")
+                            {
+                                <a href="/user/profile">Profile &amp; Settings</a>
+                            }
+                            else if (userRole == "Zone Admin")
+                            {
+                                <a href="@($"/zone/settings{zoneQuery}")">Zone Settings</a>
+                            }
+                            else
+                            {
+                                <a href="/enterprise/settings">Settings</a>
+                            }
+                            <form action="/logout" method="post">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="logout-button">Sign out</button>
+                            </form>
                         </div>
                     </div>
                     }
@@ -109,6 +127,10 @@
     </div>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @if ((pageModel?.EnableZoneMap ?? false) && !isAccountPage)
+    {
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    }
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

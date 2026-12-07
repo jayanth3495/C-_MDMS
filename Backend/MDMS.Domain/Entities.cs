@@ -5,6 +5,7 @@ public enum BillStatus { Paid, Pending, Unpaid, Overdue }
 public enum AlertSeverity { Low, Medium, High, Critical }
 public enum AlertStatus { Open, Acknowledged, Resolved }
 public enum NotificationType { Bill, Alert, System }
+public enum ImportRowStatus { Invalid, Imported, Failed }
 
 public sealed class Zone
 {
@@ -12,6 +13,9 @@ public sealed class Zone
     public required string Name { get; set; }
     public required string Code { get; set; }
     public required string Region { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
+    public bool IsActive { get; set; } = true;
     public ICollection<Customer> Customers { get; set; } = [];
     public ICollection<ZoneAdmin> Admins { get; set; } = [];
 }
@@ -36,6 +40,7 @@ public sealed class Customer
     public required string Phone { get; set; }
     public required string Address { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public bool IsActive { get; set; } = true;
     public Zone? Zone { get; set; }
     public ICollection<Meter> Meters { get; set; } = [];
     public ICollection<Bill> Bills { get; set; } = [];
@@ -47,11 +52,13 @@ public sealed class Meter
 {
     public int Id { get; set; }
     public int CustomerId { get; set; }
+    public int ZoneId { get; set; }
     public required string SerialNumber { get; set; }
     public required string MeterType { get; set; }
     public MeterStatus Status { get; set; }
     public DateTimeOffset InstalledAt { get; set; }
     public Customer? Customer { get; set; }
+    public Zone? Zone { get; set; }
     public ICollection<MeterReading> Readings { get; set; } = [];
 }
 
@@ -169,4 +176,30 @@ public sealed class EnterpriseSetting
     public required string Currency { get; set; }
     public bool EmailNotificationsEnabled { get; set; }
     public bool SmsNotificationsEnabled { get; set; }
+}
+
+public sealed class ImportJob
+{
+    public int Id { get; set; }
+    public int ZoneId { get; set; }
+    public required string Actor { get; set; }
+    public required string FileName { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public int TotalRows { get; set; }
+    public int ImportedCount { get; set; }
+    public int FailedCount { get; set; }
+    public Zone? Zone { get; set; }
+    public ICollection<ImportRow> Rows { get; set; } = [];
+}
+
+public sealed class ImportRow
+{
+    public int Id { get; set; }
+    public int ImportJobId { get; set; }
+    public int RowNumber { get; set; }
+    public int? CustomerId { get; set; }
+    public int? MeterId { get; set; }
+    public ImportRowStatus Status { get; set; }
+    public string? ErrorMessage { get; set; }
+    public ImportJob? ImportJob { get; set; }
 }

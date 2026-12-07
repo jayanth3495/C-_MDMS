@@ -64,7 +64,7 @@ public static class DatabaseSeeder
                 customers.Add(customer);
                 var meter = new Meter
                 {
-                    Customer = customer, SerialNumber = $"MDM-{sequence:000000}", MeterType = sequence % 2 == 0 ? "Smart single-phase" : "Smart three-phase",
+                    Customer = customer, Zone = zone, SerialNumber = $"MDM-{sequence:000000}", MeterType = sequence % 2 == 0 ? "Smart single-phase" : "Smart three-phase",
                     Status = sequence % 17 == 0 ? MeterStatus.Faulty : MeterStatus.Active, InstalledAt = SeedDate.AddYears(-1).AddDays(-sequence)
                 };
                 meters.Add(meter);
@@ -73,6 +73,7 @@ public static class DatabaseSeeder
                     meters.Add(new Meter
                     {
                         Customer = customer,
+                        Zone = zone,
                         SerialNumber = $"MDM-{sequence:000000}-B",
                         MeterType = "Smart three-phase",
                         Status = MeterStatus.Active,
