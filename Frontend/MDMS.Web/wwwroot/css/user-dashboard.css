@@ -844,3 +844,129 @@
         font-size: 19px;
     }
 }
+
+/* =========================================================
+   END USER DASHBOARD — DARK THEME
+   Scoped to .user-dashboard; does not alter other roles/pages.
+   ========================================================= */
+body.dark .user-dashboard {
+    --dashboard-primary: #78bdf1;
+    --dashboard-primary-dark: #a4d4fb;
+    --dashboard-text: #edf3fa;
+    --dashboard-muted: #a7b6c8;
+    --dashboard-border: #304359;
+    --dashboard-surface: #172638;
+    --dashboard-secondary: #20354b;
+    --dashboard-background: #0d1826;
+}
+
+body.dark .user-dashboard .dashboard-stat-card,
+body.dark .user-dashboard .dashboard-panel,
+body.dark .user-dashboard .quick-link-card {
+    background: var(--dashboard-surface);
+    border-color: var(--dashboard-border);
+    box-shadow: 0 5px 18px rgba(0, 0, 0, .20);
+}
+
+body.dark .user-dashboard .dashboard-stat-card:hover,
+body.dark .user-dashboard .quick-link-card:hover {
+    border-color: #527da3;
+    box-shadow: 0 9px 24px rgba(0, 0, 0, .28);
+}
+
+body.dark .user-dashboard .stat-blue,
+body.dark .user-dashboard .quick-blue {
+    color: #8fc8ff;
+    background: #203b59;
+}
+body.dark .user-dashboard .stat-green,
+body.dark .user-dashboard .quick-green {
+    color: #83ddb0;
+    background: #1d4035;
+}
+body.dark .user-dashboard .stat-orange,
+body.dark .user-dashboard .quick-orange {
+    color: #ffd18a;
+    background: #49391f;
+}
+body.dark .user-dashboard .stat-purple,
+body.dark .user-dashboard .quick-purple {
+    color: #c4a5ff;
+    background: #382d54;
+}
+
+body.dark .user-dashboard .panel-icon,
+body.dark .user-dashboard .metric-icon {
+    color: #8fc8ff;
+    background: #203b59;
+}
+
+body.dark .user-dashboard .panel-heading select {
+    color: var(--dashboard-text);
+    background: #1c3045;
+    border-color: var(--dashboard-border);
+    color-scheme: dark;
+}
+body.dark .user-dashboard .panel-heading select option {
+    color: var(--dashboard-text);
+    background: var(--dashboard-surface);
+}
+
+body.dark .user-dashboard .consumption-metric {
+    background: #1c3045;
+    border-color: var(--dashboard-border);
+}
+
+body.dark .user-dashboard .dashboard-table th {
+    color: #c3d3e5;
+    background: #22384f;
+}
+body.dark .user-dashboard .dashboard-table td {
+    color: var(--dashboard-text);
+    border-bottom-color: var(--dashboard-border);
+}
+body.dark .user-dashboard .dashboard-table tbody tr:hover {
+    background: #20364c;
+}
+
+body.dark .user-dashboard .status-paid {
+    color: #9be0b8;
+    background: #173c2c;
+}
+body.dark .user-dashboard .status-pending {
+    color: #f6d28c;
+    background: #49391e;
+}
+body.dark .user-dashboard .status-overdue,
+body.dark .user-dashboard .status-unpaid {
+    color: #ffb4a9;
+    background: #492723;
+}
+body.dark .user-dashboard .status-default {
+    color: #c3d0df;
+    background: #2a3b50;
+}
+
+body.dark .user-dashboard .dashboard-error {
+    color: #ffb4a9;
+    background: #3d2428;
+    border-color: #704047;
+}
+
+body.dark .user-dashboard .dashboard-primary-button,
+body.dark .user-dashboard .billing-summary-button {
+    background: linear-gradient(135deg, #287cb7, #205f96);
+    color: #fff;
+}
+
+body.dark .user-dashboard .dashboard-text-link,
+body.dark .user-dashboard .bill-view-link {
+    color: #8fc8ff;
+}
+
+/* Keep native controls readable when the browser supports color schemes. */
+body.dark .user-dashboard input,
+body.dark .user-dashboard select,
+body.dark .user-dashboard textarea {
+    color-scheme: dark;
+}
