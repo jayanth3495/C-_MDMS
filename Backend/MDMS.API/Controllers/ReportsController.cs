@@ -222,7 +222,7 @@ public sealed class ReportsController : ApiControllerBase
         DateOnly? endDate, int? meterId, int? zoneId, CancellationToken ct)
     {
         var normalized = period.Trim().ToLowerInvariant();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5).AddMinutes(30));
         var start = startDate ?? (normalized switch
         {
             "day" => today,

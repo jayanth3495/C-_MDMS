@@ -1,0 +1,300 @@
+
+@model MDMS.Web.ViewModels.UserBillDetailsViewModel
+
+@{
+    ViewData["Title"] = "Bill Details";
+
+    var isPaid = string.Equals(
+        Model.Status,
+        "Paid",
+        System.StringComparison.OrdinalIgnoreCase
+    );
+}
+
+<link rel="stylesheet"
+      href="~/css/user-bill-details.css"
+      asp-append-version="true" />
+
+<div class="bill-details-page">
+
+    <!-- Page Header -->
+    <header class="bill-page-header">
+
+        <div class="bill-header-content">
+
+            <a href="/user/bills" class="bill-back-link">
+                <span aria-hidden="true">←</span>
+                Back to Bills
+            </a>
+
+            <h1>Bill Details</h1>
+
+            <p>
+                View your electricity billing information and consumption summary.
+            </p>
+
+        </div>
+
+        @if (string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <a href="/reports/bills/@(Model.Id).pdf"
+               class="bill-download-button">
+                <span aria-hidden="true">↓</span>
+                Download Bill PDF
+            </a>
+        }
+
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <section class="bill-error-card" role="alert">
+
+            <div class="bill-error-icon">!</div>
+
+            <div>
+                <h3>Unable to load bill details</h3>
+                <p>@Model.ErrorMessage</p>
+
+                <a href="/user/bills">
+                    Return to Bills & Payments
+                </a>
+            </div>
+
+        </section>
+    }
+    else
+    {
+        <!-- Main Bill Overview -->
+        <section class="bill-overview-card">
+
+            <div class="bill-overview-main">
+
+                <div class="bill-amount-section">
+
+                    <span class="bill-label">
+                        TOTAL BILL AMOUNT
+                    </span>
+
+                    <h2>
+                        ₹@Model.Amount.ToString("N2")
+                    </h2>
+
+                    <p>
+                        Bill Number:
+                        <strong>@Model.BillNumber</strong>
+                    </p>
+
+                </div>
+
+                <div class="bill-status-container">
+
+                    <span class="bill-status @(isPaid ? "paid" : "unpaid")">
+
+                        <span class="bill-status-dot"></span>
+
+                        @Model.Status
+
+                    </span>
+
+                    <span class="bill-status-caption">
+                        Payment Status
+                    </span>
+
+                </div>
+
+            </div>
+
+            <div class="bill-overview-divider"></div>
+
+            <div class="bill-overview-meta">
+
+                <div class="bill-meta-item">
+
+                    <span>Billing Period</span>
+
+                    <strong>
+                        @Model.PeriodStart.ToString("dd MMM yyyy")
+                        –
+                        @Model.PeriodEnd.ToString("dd MMM yyyy")
+                    </strong>
+
+                </div>
+
+                <div class="bill-meta-item">
+
+                    <span>Bill Issued On</span>
+
+                    <strong>
+                        @Model.IssuedAt.ToString("dd MMM yyyy")
+                    </strong>
+
+                </div>
+
+                <div class="bill-meta-item">
+
+                    <span>Payment Due Date</span>
+
+                    <strong>
+                        @Model.DueAt.ToString("dd MMM yyyy")
+                    </strong>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- Information Cards -->
+        <div class="bill-information-grid">
+
+            <!-- Customer Information -->
+            <section class="bill-information-card">
+
+                <div class="bill-card-header">
+
+                    <div class="bill-card-icon customer-icon">
+                        ♙
+                    </div>
+
+                    <div>
+                        <h3>Customer Information</h3>
+                        <p>Account holder details</p>
+                    </div>
+
+                </div>
+
+                <div class="bill-detail-list">
+
+                    <div class="bill-detail-row">
+                        <span>Customer Name</span>
+                        <strong>@Model.CustomerName</strong>
+                    </div>
+
+                    <div class="bill-detail-row">
+                        <span>Customer ID</span>
+                        <strong>#@Model.CustomerId</strong>
+                    </div>
+
+                </div>
+
+            </section>
+
+            <!-- Bill Information -->
+            <section class="bill-information-card">
+
+                <div class="bill-card-header">
+
+                    <div class="bill-card-icon billing-icon">
+                        ▤
+                    </div>
+
+                    <div>
+                        <h3>Billing Information</h3>
+                        <p>Bill generation details</p>
+                    </div>
+
+                </div>
+
+                <div class="bill-detail-list">
+
+                    <div class="bill-detail-row">
+                        <span>Bill Number</span>
+                        <strong>@Model.BillNumber</strong>
+                    </div>
+
+                    <div class="bill-detail-row">
+                        <span>Bill ID</span>
+                        <strong>#@Model.Id</strong>
+                    </div>
+
+                    <div class="bill-detail-row">
+                        <span>Issued Date</span>
+                        <strong>
+                            @Model.IssuedAt.ToString("dd MMM yyyy")
+                        </strong>
+                    </div>
+
+                    <div class="bill-detail-row">
+                        <span>Due Date</span>
+                        <strong>
+                            @Model.DueAt.ToString("dd MMM yyyy")
+                        </strong>
+                    </div>
+
+                </div>
+
+            </section>
+
+        </div>
+
+        <!-- Consumption Summary -->
+        <section class="bill-information-card bill-consumption-card">
+
+            <div class="bill-card-header">
+
+                <div class="bill-card-icon consumption-icon">
+                    ϟ
+                </div>
+
+                <div>
+                    <h3>Consumption Summary</h3>
+                    <p>Electricity consumption for this billing period</p>
+                </div>
+
+            </div>
+
+            <div class="bill-consumption-content">
+
+                <div class="bill-consumption-highlight">
+
+                    <span class="bill-consumption-number">
+                        @Model.ConsumptionKwh.ToString("N2")
+                    </span>
+
+                    <span class="bill-consumption-unit">
+                        kWh
+                    </span>
+
+                </div>
+
+                <p>
+                    Total electricity consumed during the selected billing period.
+                </p>
+
+            </div>
+
+        </section>
+
+        <!-- Bill Summary -->
+        <section class="bill-total-card">
+
+            <div class="bill-total-information">
+
+                <span>BILL SUMMARY</span>
+
+                <h3>Total Amount</h3>
+
+                <p>
+                    Amount recorded for this billing period.
+                </p>
+
+            </div>
+
+            <div class="bill-total-amount">
+                ₹@Model.Amount.ToString("N2")
+            </div>
+
+        </section>
+
+        <!-- Bottom Actions -->
+        <footer class="bill-page-footer">
+
+            <a href="/user/bills" class="bill-secondary-button">
+                ← Back to Bills & Payments
+            </a>
+
+        </footer>
+    }
+
+</div>

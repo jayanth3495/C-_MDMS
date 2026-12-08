@@ -1,4 +1,5 @@
-﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
+﻿
+// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
 // for details on configuring this project to bundle and minify static web assets.
 
 function toggleSidebar() {
@@ -125,7 +126,7 @@ function renderMdmsContent() {
       statFields.forEach(([key, value]) => {
         const card = document.createElement("article");
         card.className = "stat-card";
-          card.innerHTML = `<span class="stat-icon" aria-hidden="true">${statIcon(key)}</span><strong>${escapeHtml(formatValue(value))}</strong><span>${escapeHtml(humanize(key))}</span>`;
+        card.innerHTML = `<span class="stat-icon" aria-hidden="true">${statIcon(key)}</span><strong>${escapeHtml(formatValue(value))}</strong><span>${escapeHtml(humanize(key))}</span>`;
         grid.appendChild(card);
       });
       root.appendChild(grid);
@@ -304,6 +305,11 @@ function renderTable(root, payload, pageData = null) {
   const rows = Array.isArray(payload) ? payload : Object.values(payload).find(Array.isArray);
   const managementResource = root.dataset.managementResource || "";
   const canManage = ["zones", "customers", "meters", "users"].includes(managementResource);
+
+  // Show View actions only on the End User Bills page.
+  const isEndUserBills = window.location.pathname.replace(/\/+$/, "") === "/user/bills";
+  const hasActions = canManage || isEndUserBills;
+
   if (!Array.isArray(rows) || (!rows.length && !canManage)) return;
   const serverPaged = pageData && Number.isInteger(pageData.page) && Number.isInteger(pageData.pageSize) && Number.isInteger(pageData.totalCount);
   const keys = rows.length ? Object.keys(rows[0]).filter((key) => typeof rows[0][key] !== "object") : [];
@@ -313,7 +319,7 @@ function renderTable(root, payload, pageData = null) {
   card.innerHTML = `<p class="management-message" role="status" aria-live="polite"></p><div class="table-toolbar"><label class="table-search-label">Search<input type="search" class="table-search" placeholder="Search this table..." aria-label="Search table"></label>` +
     `${statusKey ? `<label class="table-filter-label">Status<select class="table-status-filter" aria-label="Filter by status"><option value="">All</option></select></label>` : ""}` +
     `${canManage && managementResource !== "users" ? '<button type="button" class="btn btn-primary management-create">Add record</button>' : ""}` +
-    `</div><div class="table-scroll"><table class="mdms-table"><thead><tr>${keys.map((key) => `<th><button type="button" class="sort-button" data-sort="${escapeHtml(key)}">${escapeHtml(humanize(key))}<span aria-hidden="true"> ↕</span></button></th>`).join("")}${canManage ? "<th>Actions</th>" : ""}</tr></thead>` +
+    `</div><div class="table-scroll"><table class="mdms-table"><thead><tr>${keys.map((key) => `<th><button type="button" class="sort-button" data-sort="${escapeHtml(key)}">${escapeHtml(humanize(key))}<span aria-hidden="true"> ↕</span></button></th>`).join("")}${hasActions ? "<th>Actions</th>" : ""}</tr></thead>` +
     `<tbody></tbody></table></div><div class="table-pagination"><span class="table-count"></span><div><button type="button" class="btn btn-secondary table-prev">Previous</button><button type="button" class="btn btn-secondary table-next">Next</button></div></div>`;
   root.appendChild(card);
 
@@ -329,7 +335,18 @@ function renderTable(root, payload, pageData = null) {
       .forEach((value) => statusFilter.add(new Option(String(value), String(value))));
   }
 
-  const renderRows = (items) => items.map((row, rowIndex) => `<tr>${keys.map((key) => `<td>${renderTableValue(row[key])}</td>`).join("")}${canManage ? `<td class="table-actions"><button type="button" class="btn btn-secondary management-edit" data-row="${rowIndex}">Edit</button>${managementResource !== "meters" && typeof row.isActive === "boolean" ? `<button type="button" class="btn btn-secondary management-status" data-row="${rowIndex}" data-active="${row.isActive}">${row.isActive ? "Deactivate" : "Activate"}</button>` : managementResource === "meters" && row.status !== undefined ? `<button type="button" class="btn btn-secondary management-status" data-row="${rowIndex}" data-active="${escapeHtml(row.status)}">${String(row.status).toLowerCase() === "active" ? "Deactivate" : "Activate"}</button>` : ""}</td>` : ""}</tr>`).join("");
+  const renderRows = (items) => items.map((row, rowIndex) => {
+    const billId = row.id ?? row.Id;
+
+    const actions = canManage
+      ? `<td class="table-actions"><button type="button" class="btn btn-secondary management-edit" data-row="${rowIndex}">Edit</button>${managementResource !== "meters" && typeof row.isActive === "boolean" ? `<button type="button" class="btn btn-secondary management-status" data-row="${rowIndex}" data-active="${row.isActive}">${row.isActive ? "Deactivate" : "Activate"}</button>` : managementResource === "meters" && row.status !== undefined ? `<button type="button" class="btn btn-secondary management-status" data-row="${rowIndex}" data-active="${escapeHtml(row.status)}">${String(row.status).toLowerCase() === "active" ? "Deactivate" : "Activate"}</button>` : ""}</td>`
+      : isEndUserBills
+        ? `<td class="table-actions">${billId !== undefined && billId !== null ? `<a class="btn btn-secondary" href="/user/bills/${encodeURIComponent(String(billId))}">View</a>` : "-"}</td>`
+        : "";
+
+    return `<tr>${keys.map((key) => `<td>${renderTableValue(row[key])}</td>`).join("")}${actions}</tr>`;
+  }).join("");
+
   const bindManagement = (items) => {
     if (!canManage) return;
     card.querySelectorAll(".management-edit").forEach((button) => button.addEventListener("click", () =>
@@ -342,6 +359,7 @@ function renderTable(root, payload, pageData = null) {
       await submitManagementAction(root, managementResource, "status", row.id, body);
     }));
   };
+
   card.querySelector(".management-create")?.addEventListener("click", () => openManagementDialog(root, managementResource, "create", null));
 
   if (serverPaged) {
