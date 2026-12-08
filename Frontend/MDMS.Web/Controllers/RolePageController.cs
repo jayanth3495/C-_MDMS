@@ -33,16 +33,323 @@ internal static class ApiPageQuery
  [Authorize(Roles = "End-user")]
 public sealed class UserController(MdmsApiClient api) : Controller
 {
-    [Route("/user/dashboard")]
-    public Task<IActionResult> Dashboard(CancellationToken ct) => Page("Dashboard", "Customer consumption and billing overview", "/api/dashboard/end-user", "end-user", ct);
+   
+[Route("/user/dashboard")]
+public async Task<IActionResult> Dashboard(
+    string period = "week",
+    CancellationToken ct = default)
+{
+    period = period.Trim().ToLowerInvariant();
+
+    if (period is not ("day" or "week" or "month" or "year"))
+    {
+        period = "week";
+    }
+
+    var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+    var startDate = period switch
+    {
+        "day" => today,
+        "week" => today.AddDays(-6),
+        "month" => new DateOnly(today.Year, today.Month, 1),
+        "year" => new DateOnly(today.Year, 1, 1),
+        _ => today.AddDays(-6)
+    };
+
+    var endDate = period switch
+{
+    "day" => today,
+    "week" => today,
+    "month" => new DateOnly(
+        today.Year,
+        today.Month,
+        DateTime.DaysInMonth(today.Year, today.Month)),
+    "year" => new DateOnly(today.Year, 12, 31),
+    _ => today
+};
+
+    ViewData["Role"] = "end-user";
+    ViewData["Title"] = "Dashboard";
+
+    var model = new UserDashboardViewModel
+    {
+        SelectedPeriod = period
+    };
+
+    // Read JSON properties without depending on property-name casing.
+    static bool TryReadProperty(
+        JsonElement element,
+        string propertyName,
+        out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (string.Equals(
+                    property.Name,
+                    propertyName,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    static string ReadString(JsonElement element, string propertyName)
+    {
+        if (!TryReadProperty(element, propertyName, out var value))
+            return string.Empty;
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString() ?? string.Empty,
+            JsonValueKind.Number => value.ToString(),
+            _ => string.Empty
+        };
+    }
+
+    static int ReadInt(JsonElement element, string propertyName)
+    {
+        if (!TryReadProperty(element, propertyName, out var value))
+            return 0;
+
+        if (value.ValueKind == JsonValueKind.Number &&
+            value.TryGetInt32(out var number))
+            return number;
+
+        return int.TryParse(
+            value.ToString(),
+            System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var parsed) ? parsed : 0;
+    }
+
+    static long ReadLong(JsonElement element, string propertyName)
+    {
+        if (!TryReadProperty(element, propertyName, out var value))
+            return 0;
+
+        if (value.ValueKind == JsonValueKind.Number &&
+            value.TryGetInt64(out var number))
+            return number;
+
+        return long.TryParse(
+            value.ToString(),
+            System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var parsed) ? parsed : 0;
+    }
+
+    static decimal ReadDecimal(JsonElement element, string propertyName)
+    {
+        if (!TryReadProperty(element, propertyName, out var value))
+            return 0;
+
+        if (value.ValueKind == JsonValueKind.Number &&
+            value.TryGetDecimal(out var number))
+            return number;
+
+        return decimal.TryParse(
+            value.ToString(),
+            System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var parsed) ? parsed : 0;
+    }
+
+    // 1. Load customer dashboard information.
+    var dashboardData = await api.GetAsync(
+        "/api/dashboard/end-user",
+        ct);
+
+    if (dashboardData is not { ValueKind: JsonValueKind.Object } dashboard)
+    {
+        model.ErrorMessage =
+            "Dashboard information could not be loaded. Please try again.";
+
+        return View("~/Views/User/Dashboard.cshtml", model);
+    }
+
+    model.CustomerId = ReadInt(dashboard, "customerId");
+    model.CustomerName = ReadString(dashboard, "customerName");
+    model.MeterCount = ReadInt(dashboard, "meterCount");
+    model.LatestConsumptionKwh =
+        ReadDecimal(dashboard, "latestConsumptionKwh");
+    model.UnpaidBillCount = ReadInt(dashboard, "unpaidBillCount");
+    model.OutstandingAmount = ReadDecimal(dashboard, "outstandingAmount");
+    model.UnreadNotificationCount =
+        ReadInt(dashboard, "unreadNotificationCount");
+
+    // 2. Map recent bills.
+    if (TryReadProperty(dashboard, "recentBills", out var bills) &&
+        bills.ValueKind == JsonValueKind.Array)
+    {
+        model.RecentBills = bills.EnumerateArray()
+            .Select(bill => new RecentBillViewModel
+            {
+                Id = ReadLong(bill, "id"),
+                BillNumber = ReadString(bill, "billNumber"),
+                PeriodStart = ReadString(bill, "periodStart"),
+                PeriodEnd = ReadString(bill, "periodEnd"),
+                Amount = ReadDecimal(bill, "amount"),
+                Status = ReadString(bill, "status"),
+                DueAt = ReadString(bill, "dueAt")
+            })
+            .ToList();
+    }
+
+    // 3. Load consumption report for the selected period.
+    var reportPath = ApiPageQuery.Build(
+        "/api/reports/consumption",
+        1,
+        1,
+        ("period", period),
+        ("startDate", startDate),
+        ("endDate", endDate));
+
+    var reportData = await api.GetAsync(reportPath, ct);
+
+    if (reportData is { ValueKind: JsonValueKind.Object } report &&
+        TryReadProperty(report, "buckets", out var buckets) &&
+        buckets.ValueKind == JsonValueKind.Array)
+    {
+        model.ConsumptionBuckets = buckets.EnumerateArray()
+            .Select(bucket => new ConsumptionBucketViewModel
+            {
+                Label = ReadString(bucket, "label"),
+                ConsumptionKwh = ReadDecimal(bucket, "consumptionKwh"),
+                ReadingCount = ReadInt(bucket, "readingCount")
+            })
+            .ToList();
+    }
+    else
+    {
+        model.ErrorMessage =
+            "Customer information loaded, but consumption analytics could not be loaded.";
+    }
+
+    return View("~/Views/User/Dashboard.cshtml", model);
+}
+
     [Route("/user/bills")]
     public Task<IActionResult> Bills(int page = 1, int pageSize = 25, string? search = null, string? status = null,
         int? month = null, int? year = null, string? sortBy = null, bool sortDescending = false, CancellationToken ct = default) =>
         Page("Bills & Payments", "Billing history and balances",
             ApiPageQuery.Build("/api/bills", page, pageSize, ("search", search), ("status", status), ("month", month), ("year", year), ("sortBy", sortBy), ("sortDescending", sortDescending)), "end-user", ct);
+    // Dedicated End User Bill Details page.
+    // Return the dedicated Razor view rather than the generic ContentPage.
     [Route("/user/bills/{id:long}")]
-    public async Task<IActionResult> BillDetails(int id, CancellationToken ct) =>
-        await PageResult("Bill Details", $"Bill {id}", $"/api/bills/{id}", "end-user", ct);
+    public async Task<IActionResult> BillDetails(int id, CancellationToken ct)
+    {
+        ViewData["Role"] = "end-user";
+        ViewData["Title"] = "Bill Details";
+
+        var data = await api.GetAsync($"/api/bills/{id}", ct);
+
+        if (data is not { ValueKind: JsonValueKind.Object } json)
+        {
+            return View("~/Views/User/BillDetails.cshtml",
+                new UserBillDetailsViewModel
+                {
+                    ErrorMessage = "Bill details could not be loaded. Please try again."
+                });
+        }
+
+        static bool TryReadBillProperty(JsonElement element, string propertyName, out JsonElement value)
+        {
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        value = property.Value;
+                        return true;
+                    }
+                }
+            }
+
+            value = default;
+            return false;
+        }
+
+        static string ReadBillString(JsonElement element, string propertyName)
+        {
+            if (!TryReadBillProperty(element, propertyName, out var value) ||
+                value.ValueKind == JsonValueKind.Null)
+                return string.Empty;
+
+            return value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? string.Empty
+                : value.ToString();
+        }
+
+        static int ReadBillInt(JsonElement element, string propertyName)
+        {
+            if (!TryReadBillProperty(element, propertyName, out var value))
+                return 0;
+
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number))
+                return number;
+
+            return int.TryParse(value.ToString(),
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var parsed) ? parsed : 0;
+        }
+
+        static decimal ReadBillDecimal(JsonElement element, string propertyName)
+        {
+            if (!TryReadBillProperty(element, propertyName, out var value))
+                return 0m;
+
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number))
+                return number;
+
+            return decimal.TryParse(value.ToString(),
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var parsed) ? parsed : 0m;
+        }
+
+        static DateTimeOffset ReadBillDate(JsonElement element, string propertyName)
+        {
+            if (!TryReadBillProperty(element, propertyName, out var value) ||
+                value.ValueKind != JsonValueKind.String)
+                return DateTimeOffset.MinValue;
+
+            return DateTimeOffset.TryParse(value.GetString(),
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind,
+                out var parsed) ? parsed : DateTimeOffset.MinValue;
+        }
+
+        var model = new UserBillDetailsViewModel
+        {
+            Id = ReadBillInt(json, "id"),
+            CustomerId = ReadBillInt(json, "customerId"),
+            CustomerName = ReadBillString(json, "customerName"),
+            BillNumber = ReadBillString(json, "billNumber"),
+            PeriodStart = ReadBillDate(json, "periodStart"),
+            PeriodEnd = ReadBillDate(json, "periodEnd"),
+            IssuedAt = ReadBillDate(json, "issuedAt"),
+            DueAt = ReadBillDate(json, "dueAt"),
+            ConsumptionKwh = ReadBillDecimal(json, "consumptionKwh"),
+            Amount = ReadBillDecimal(json, "amount"),
+            Status = ReadBillString(json, "status")
+        };
+
+        if (model.Id == 0)
+            model.ErrorMessage = "The requested bill could not be found.";
+
+        return View("~/Views/User/BillDetails.cshtml", model);
+    }
     [Route("/user/meters")]
     public Task<IActionResult> MeterData(int page = 1, int pageSize = 25, string? search = null, string? status = null,
         string? sortBy = null, bool sortDescending = false, CancellationToken ct = default) =>
@@ -259,7 +566,8 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     [Route("/zone/reports")]
     public Task<IActionResult> Reports(int? zoneId, string period = "month", DateOnly? startDate = null, DateOnly? endDate = null, int? meterId = null, CancellationToken ct = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(
+            DateTime.UtcNow.AddHours(5).AddMinutes(30));
         var previousMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(-1);
         var start = startDate ?? (period.ToLowerInvariant() switch
         {

@@ -1,0 +1,387 @@
+
+@model MDMS.Web.ViewModels.UserDashboardViewModel
+@using System.Text.Json
+@using System.Globalization
+
+@{
+    var totalConsumption = Model.ConsumptionBuckets.Sum(x => x.ConsumptionKwh);
+    var totalReadings = Model.ConsumptionBuckets.Sum(x => x.ReadingCount);
+
+    var averageConsumption = totalReadings > 0
+        ? totalConsumption / totalReadings
+        : 0;
+
+    var nextDueBill = Model.RecentBills.FirstOrDefault(
+        bill => !string.Equals(
+            bill.Status,
+            "Paid",
+            StringComparison.OrdinalIgnoreCase));
+
+    var nextDueDate = nextDueBill != null
+        ? FormatDashboardDate(nextDueBill.DueAt)
+        : "No pending bills";
+}
+
+<link rel="stylesheet" href="~/css/user-dashboard.css" asp-append-version="true" />
+
+<div class="user-dashboard">
+
+    <!-- Dashboard heading -->
+    <section class="dashboard-heading">
+        <div>
+            <span class="dashboard-eyebrow">CUSTOMER PORTAL</span>
+            <h1>Welcome, @Model.CustomerName</h1>
+            <p>Here's your electricity consumption and account overview.</p>
+        </div>
+
+        <a href="/user/meters" class="dashboard-primary-button">
+            <span class="dashboard-button-icon">◉</span>
+            View My Meters
+        </a>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="dashboard-message dashboard-error">
+            @Model.ErrorMessage
+        </div>
+    }
+
+    <!-- Summary cards -->
+    <section class="dashboard-stat-grid">
+
+        <article class="dashboard-stat-card stat-card-blue">
+            <div class="stat-icon stat-blue">◉</div>
+            <div class="stat-content">
+                <span>Total Meters</span>
+                <h2>@Model.MeterCount</h2>
+                <small>Registered meters</small>
+            </div>
+        </article>
+
+        <article class="dashboard-stat-card stat-card-green">
+            <div class="stat-icon stat-green">ϟ</div>
+            <div class="stat-content">
+                <span>Latest Consumption</span>
+                <h2>@Model.LatestConsumptionKwh.ToString("N2") kWh</h2>
+                <small>Latest recorded reading</small>
+            </div>
+        </article>
+
+        <article class="dashboard-stat-card stat-card-orange">
+            <div class="stat-icon stat-orange">₹</div>
+            <div class="stat-content">
+                <span>Outstanding Amount</span>
+                <h2>₹@Model.OutstandingAmount.ToString("N2")</h2>
+                <small>@Model.UnpaidBillCount unpaid bills</small>
+            </div>
+        </article>
+
+        <article class="dashboard-stat-card stat-card-purple">
+            <div class="stat-icon stat-purple">♢</div>
+            <div class="stat-content">
+                <span>Unread Notifications</span>
+                <h2>@Model.UnreadNotificationCount</h2>
+                <small>Notifications awaiting review</small>
+            </div>
+        </article>
+
+    </section>
+
+    <!-- Analytics and billing summary -->
+    <section class="dashboard-main-grid">
+
+        <!-- Consumption analytics -->
+        <article class="dashboard-panel consumption-panel">
+
+            <div class="panel-heading">
+                <div class="panel-title-group">
+                    <div class="panel-icon">▥</div>
+                    <div>
+                        <h2>Consumption Trend</h2>
+                        <p>Your electricity consumption over the selected period.</p>
+                    </div>
+                </div>
+
+                <form method="get" action="/user/dashboard">
+                    <select name="period"
+                            onchange="this.form.submit()"
+                            aria-label="Select consumption period">
+
+                        <option value="day" selected="@(Model.SelectedPeriod == "day")">
+                            Today
+                        </option>
+
+                        <option value="week" selected="@(Model.SelectedPeriod == "week")">
+                            Last 7 Days
+                        </option>
+
+                        <option value="month" selected="@(Model.SelectedPeriod == "month")">
+                            This Month
+                        </option>
+
+                        <option value="year" selected="@(Model.SelectedPeriod == "year")">
+                            This Year
+                        </option>
+
+                    </select>
+                </form>
+            </div>
+
+            <div class="consumption-summary">
+
+                <div class="consumption-metric">
+                    <span class="metric-icon">ϟ</span>
+                    <div>
+                        <small>Total Consumption</small>
+                        <strong>@totalConsumption.ToString("N2") kWh</strong>
+                    </div>
+                </div>
+
+                <div class="consumption-metric">
+                    <span class="metric-icon">▤</span>
+                    <div>
+                        <small>Total Readings</small>
+                        <strong>@totalReadings</strong>
+                    </div>
+                </div>
+
+                <div class="consumption-metric">
+                    <span class="metric-icon">↗</span>
+                    <div>
+                        <small>Average per Reading</small>
+                        <strong>@averageConsumption.ToString("N2") kWh</strong>
+                    </div>
+                </div>
+
+            </div>
+
+            @if (Model.ConsumptionBuckets.Count > 0)
+            {
+                <div class="dashboard-chart-container">
+                    <canvas id="consumptionChart"></canvas>
+                </div>
+            }
+            else
+            {
+                <div class="dashboard-empty-state">
+                    <h3>No consumption records available</h3>
+                    <p>There are no recorded readings for the selected period.</p>
+                </div>
+            }
+
+            <script type="application/json" id="consumption-chart-data">
+                @Html.Raw(JsonSerializer.Serialize(Model.ConsumptionBuckets))
+            </script>
+
+        </article>
+
+        <!-- Billing summary -->
+        <article class="dashboard-panel billing-summary-panel">
+
+            <div class="panel-heading">
+                <div class="panel-title-group">
+                    <div class="panel-icon">▣</div>
+                    <div>
+                        <h2>Billing Summary</h2>
+                        <p>Your current billing and payment status.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="billing-summary-list">
+
+                <div class="billing-summary-row">
+                    <span>Outstanding Amount</span>
+                    <strong>₹@Model.OutstandingAmount.ToString("N2")</strong>
+                </div>
+
+                <div class="billing-summary-row">
+                    <span>Unpaid Bills</span>
+                    <strong>@Model.UnpaidBillCount</strong>
+                </div>
+
+                <div class="billing-summary-row">
+                    <span>Upcoming Due Date</span>
+                    <strong>@nextDueDate</strong>
+                </div>
+
+            </div>
+
+            <a href="/user/bills" class="billing-summary-button">
+                <span>▤</span>
+                View Bills & Payments
+                <span class="button-arrow">→</span>
+            </a>
+
+        </article>
+
+    </section>
+
+    <!-- Recent bills and quick links -->
+    <section class="dashboard-bottom-grid">
+
+        <!-- Recent bills -->
+        <article class="dashboard-panel bills-panel">
+
+            <div class="panel-heading">
+                <div class="panel-title-group">
+                    <div class="panel-icon">▤</div>
+                    <div>
+                        <h2>Recent Bills</h2>
+                        <p>Your latest billing records.</p>
+                    </div>
+                </div>
+
+                <a href="/user/bills" class="dashboard-text-link">
+                    View All Bills →
+                </a>
+            </div>
+
+            @if (Model.RecentBills.Count > 0)
+            {
+                <div class="dashboard-table-wrapper">
+                    <table class="dashboard-table">
+                        <thead>
+                            <tr>
+                                <th>Bill Number</th>
+                                <th>Billing Period</th>
+                                <th>Amount</th>
+                                <th>Due Date</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var bill in Model.RecentBills)
+                            {
+                                <tr>
+                                    <td class="bill-number">
+                                        @bill.BillNumber
+                                    </td>
+
+                                    <td>
+                                        @FormatDashboardDate(bill.PeriodStart)
+                                        -
+                                        @FormatDashboardDate(bill.PeriodEnd)
+                                    </td>
+
+                                    <td>
+                                        ₹@bill.Amount.ToString("N2")
+                                    </td>
+
+                                    <td>
+                                        @FormatDashboardDate(bill.DueAt)
+                                    </td>
+
+                                    <td>
+                                        <span class="bill-status @GetBillStatusClass(bill.Status)">
+                                            @bill.Status
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <a class="bill-view-link"
+                                           href="/user/bills/@bill.Id">
+                                            View
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="dashboard-empty-state">
+                    <h3>No bills available</h3>
+                    <p>Your billing records will appear here.</p>
+                </div>
+            }
+
+        </article>
+
+        <!-- Quick links -->
+        <article class="dashboard-panel quick-links-panel">
+
+            <div class="panel-heading">
+                <div class="panel-title-group">
+                    <div class="panel-icon">⌘</div>
+                    <div>
+                        <h2>Quick Links</h2>
+                        <p>Access your account services.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dashboard-quick-links">
+
+                <a href="/user/meters" class="quick-link-card">
+                    <span class="quick-link-icon quick-blue">◉</span>
+                    <span class="quick-link-arrow">›</span>
+                    <strong>Meter Data</strong>
+                    <small>Explore your meter readings</small>
+                </a>
+
+                <a href="/user/bills" class="quick-link-card">
+                    <span class="quick-link-icon quick-green">▤</span>
+                    <span class="quick-link-arrow">›</span>
+                    <strong>Bills & Payments</strong>
+                    <small>Review your billing history</small>
+                </a>
+
+                <a href="/user/alerts" class="quick-link-card">
+                    <span class="quick-link-icon quick-purple">♢</span>
+                    <span class="quick-link-arrow">›</span>
+                    <strong>Notifications</strong>
+                    <small>Check your latest updates</small>
+                </a>
+
+                <a href="/user/profile" class="quick-link-card">
+                    <span class="quick-link-icon quick-orange">⚙</span>
+                    <span class="quick-link-arrow">›</span>
+                    <strong>My Profile</strong>
+                    <small>Manage your account settings</small>
+                </a>
+
+            </div>
+
+        </article>
+
+    </section>
+
+</div>
+
+@section Scripts {
+    <script src="~/js/user-dashboard.js" asp-append-version="true"></script>
+}
+
+@functions {
+    public string FormatDashboardDate(string? value)
+    {
+        if (DateTimeOffset.TryParse(
+            value,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal,
+            out var date))
+        {
+            return date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+        }
+
+        return value ?? string.Empty;
+    }
+
+    public string GetBillStatusClass(string? status)
+    {
+        return status?.Trim().ToLowerInvariant() switch
+        {
+            "paid" => "status-paid",
+            "pending" => "status-pending",
+            "overdue" => "status-overdue",
+            "unpaid" => "status-unpaid",
+            _ => "status-default"
+        };
+    }
+}
