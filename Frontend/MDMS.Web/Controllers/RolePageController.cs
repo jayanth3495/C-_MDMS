@@ -238,7 +238,7 @@ public async Task<IActionResult> Dashboard(
 }
 
     [Route("/user/bills")]
-    public Task<IActionResult> Bills(int page = 1, int pageSize = 25, string? search = null, string? status = null,
+    public Task<IActionResult> Bills(int page = 1, int pageSize = 10, string? search = null, string? status = null,
         int? month = null, int? year = null, string? sortBy = null, bool sortDescending = false, CancellationToken ct = default) =>
         Page("Bills & Payments", "Billing history and balances",
             ApiPageQuery.Build("/api/bills", page, pageSize, ("search", search), ("status", status), ("month", month), ("year", year), ("sortBy", sortBy), ("sortDescending", sortDescending)), "end-user", ct);

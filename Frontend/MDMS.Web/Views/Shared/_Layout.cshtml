@@ -1,4 +1,5 @@
-﻿@{
+﻿
+@{
     var role = ViewData["Role"] as string ?? "end-user";
     var pageModel = ViewData.Model as MDMS.Web.ViewModels.PageViewModel;
     var selectedZoneId = pageModel?.SelectedZoneId;
@@ -6,9 +7,10 @@
     var isAccountPage = string.Equals(ViewContext.RouteData.Values["controller"]?.ToString(), "Account", StringComparison.OrdinalIgnoreCase);
     var userRole = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "";
     var dashboardUrl = role switch { "enterprise" => "/enterprise/dashboard", "zone" => "/zone/dashboard", _ => "/user/dashboard" };
+    var isEndUserPage = !isAccountPage && Context.Request.Path.StartsWithSegments("/user", StringComparison.OrdinalIgnoreCase);
 }
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-user-language-enabled="@(isEndUserPage ? "true" : "false")">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,121 +19,181 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/MDMS.Web.styles.css" asp-append-version="true" />
+
     @if ((pageModel?.EnableZoneMap ?? false) && !isAccountPage)
     {
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     }
+
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
     <div class="mdms-shell @(isAccountPage ? "auth-shell" : string.Empty)">
         @if (!isAccountPage)
         {
-        <aside class="mdms-sidebar" id="sidebar">
-            <a class="brand" href="@dashboardUrl"><span>MDMS</span><small>Meter Data Management</small></a>
-            @if (role == "zone")
-            {
-                <nav aria-label="Zone navigation">
-                    <a href="@($"/zone/dashboard{zoneQuery}")">▦ Dashboard</a>
-                    <a href="@($"/zone/meters{zoneQuery}")">◉ Meter Management</a>
-                    <a href="@($"/zone/users{zoneQuery}")">♟ User Management</a>
-                    <a href="@($"/zone/reports{zoneQuery}")">⌁ Reports &amp; Analytics</a>
-                    <a href="@($"/zone/alerts{zoneQuery}")">! Alerts</a>
-                    <a href="@($"/zone/notifications{zoneQuery}")">♢ Notifications</a>
-                    <a href="@($"/zone/settings{zoneQuery}")">⚙ Settings</a>
-                </nav>
-            }
-            else if (role == "enterprise")
-            {
-                <nav aria-label="Enterprise navigation">
-                    <a href="/enterprise/dashboard">▦ Dashboard</a>
-                    <a href="/enterprise/zones">◎ Zone Management</a>
-                    <a href="/enterprise/map">⌖ Enterprise Map</a>
-                    <a href="/enterprise/meters">◉ Meter Management</a>
-                    <a href="/enterprise/users">♟ User &amp; Role Management</a>
-                    <a href="/enterprise/reports">⌁ Reports &amp; Analytics</a>
-                    <a href="/enterprise/alerts">! Alerts</a>
-                    <a href="/enterprise/notifications">♢ Notifications</a>
-                    <a href="/enterprise/audit">≡ Audit Logs</a>
-                    <a href="/enterprise/settings">⚙ Settings &amp; Configuration</a>
-                </nav>
-            }
-            else
-            {
-                <nav aria-label="Customer navigation">
-                    <a href="/user/dashboard">▦ Dashboard</a>
-                    <a href="/user/bills">▤ Bills &amp; Payments</a>
-                    <a href="/user/meters">◉ Meter Data</a>
-                    <a href="/user/alerts">! Alerts &amp; Notifications</a>
-                </nav>
-            }
-        </aside>
-        <button class="sidebar-backdrop" type="button" aria-label="Close navigation" onclick="closeSidebar()"></button>
+            <aside class="mdms-sidebar" id="sidebar">
+                <a class="brand" href="@dashboardUrl">
+                    <span>MDMS</span>
+                    <small>Meter Data Management</small>
+                </a>
+
+                @if (role == "zone")
+                {
+                    <nav aria-label="Zone navigation">
+                        <a href="@($"/zone/dashboard{zoneQuery}")">▦ Dashboard</a>
+                        <a href="@($"/zone/meters{zoneQuery}")">◉ Meter Management</a>
+                        <a href="@($"/zone/users{zoneQuery}")">♟ User Management</a>
+                        <a href="@($"/zone/reports{zoneQuery}")">⌁ Reports &amp; Analytics</a>
+                        <a href="@($"/zone/alerts{zoneQuery}")">! Alerts</a>
+                        <a href="@($"/zone/notifications{zoneQuery}")">♢ Notifications</a>
+                        <a href="@($"/zone/settings{zoneQuery}")">⚙ Settings</a>
+                    </nav>
+                }
+                else if (role == "enterprise")
+                {
+                    <nav aria-label="Enterprise navigation">
+                        <a href="/enterprise/dashboard">▦ Dashboard</a>
+                        <a href="/enterprise/zones">◎ Zone Management</a>
+                        <a href="/enterprise/map">⌖ Enterprise Map</a>
+                        <a href="/enterprise/meters">◉ Meter Management</a>
+                        <a href="/enterprise/users">♟ User &amp; Role Management</a>
+                        <a href="/enterprise/reports">⌁ Reports &amp; Analytics</a>
+                        <a href="/enterprise/alerts">! Alerts</a>
+                        <a href="/enterprise/notifications">♢ Notifications</a>
+                        <a href="/enterprise/audit">≡ Audit Logs</a>
+                        <a href="/enterprise/settings">⚙ Settings &amp; Configuration</a>
+                    </nav>
+                }
+                else
+                {
+                    <nav aria-label="Customer navigation">
+                        <a href="/user/dashboard">▦ Dashboard</a>
+                        <a href="/user/bills">▤ Bills &amp; Payments</a>
+                        <a href="/user/meters">◉ Meter Data</a>
+                        <a href="/user/alerts">! Alerts &amp; Notifications</a>
+                    </nav>
+                }
+            </aside>
+
+            <button class="sidebar-backdrop"
+                    type="button"
+                    aria-label="Close navigation"
+                    onclick="closeSidebar()"></button>
         }
+
         <div class="mdms-main">
             <header class="mdms-header">
                 @if (!isAccountPage)
                 {
-                    <button class="menu-toggle" type="button" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="sidebar" onclick="toggleSidebar()">☰</button>
+                    <button class="menu-toggle"
+                            type="button"
+                            aria-label="Toggle sidebar"
+                            aria-expanded="false"
+                            aria-controls="sidebar"
+                            onclick="toggleSidebar()">☰</button>
+
+                    <div class="role-switcher">
+                        <span class="role-label">@userRole</span>
+                    </div>
                 }
-                @if (!isAccountPage)
-                {
-                <div class="role-switcher">
-                    <span class="role-label">@userRole</span>
-                </div>
-                }
+
                 <div class="header-actions">
                     @if (role == "zone")
                     {
                         <div class="zone-selector" aria-label="Selected zone">
                             <label for="zoneSelector">Selected zone</label>
-                            <select id="zoneSelector" data-zone-selector aria-label="Select zone">
+
+                            <select id="zoneSelector"
+                                    data-zone-selector
+                                    aria-label="Select zone">
                                 @foreach (var zone in pageModel?.Zones ?? [])
                                 {
-                                    <option value="@zone.Id" selected="@(selectedZoneId == zone.Id)">@zone.Name</option>
+                                    <option value="@zone.Id"
+                                            selected="@(selectedZoneId == zone.Id)">
+                                        @zone.Name
+                                    </option>
                                 }
                             </select>
                         </div>
                     }
-                    <button type="button" id="themeToggle" class="theme-toggle" title="Switch theme" aria-label="Switch theme"><span class="theme-icon" aria-hidden="true">☾</span></button>
-                    <select aria-label="Language"><option>English</option><option>हिंदी</option></select>
+
+                    <button type="button"
+                            id="themeToggle"
+                            class="theme-toggle"
+                            title="Switch theme"
+                            aria-label="Switch theme">
+                        <span class="theme-icon" aria-hidden="true">☾</span>
+                    </button>
+
+                    @if (isEndUserPage)
+                    {
+                        <select id="userLanguageSelector"
+                                aria-label="Select language"
+                                title="Select language">
+                            <option value="en">English</option>
+                            <option value="hi">हिंदी</option>
+                        </select>
+                    }
+                    else
+                    {
+                        <select aria-label="Language">
+                            <option>English</option>
+                            <option>हिंदी</option>
+                        </select>
+                    }
+
                     @if (!isAccountPage)
                     {
                         @await Component.InvokeAsync("NotificationBell")
-                    <div class="profile-menu">
-                        <button type="button" id="profileMenuButton">Profile ▾</button>
-                        <div class="profile-dropdown" id="profileDropdown">
-                            @if (userRole == "End-user")
-                            {
-                                <a href="/user/profile">Profile &amp; Settings</a>
-                            }
-                            else if (userRole == "Zone Admin")
-                            {
-                                <a href="@($"/zone/settings{zoneQuery}")">Zone Settings</a>
-                            }
-                            else
-                            {
-                                <a href="/enterprise/settings">Settings</a>
-                            }
-                            <form action="/logout" method="post">
-                                @Html.AntiForgeryToken()
-                                <button type="submit" class="logout-button">Sign out</button>
-                            </form>
+
+                        <div class="profile-menu">
+                            <button type="button" id="profileMenuButton">Profile ▾</button>
+
+                            <div class="profile-dropdown" id="profileDropdown">
+                                @if (userRole == "End-user")
+                                {
+                                    <a href="/user/profile">Profile &amp; Settings</a>
+                                }
+                                else if (userRole == "Zone Admin")
+                                {
+                                    <a href="@($"/zone/settings{zoneQuery}")">Zone Settings</a>
+                                }
+                                else
+                                {
+                                    <a href="/enterprise/settings">Settings</a>
+                                }
+
+                                <form action="/logout" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="logout-button">Sign out</button>
+                                </form>
+                            </div>
                         </div>
-                    </div>
                     }
                 </div>
             </header>
-            <main role="main">@RenderBody()</main>
+
+            <main role="main">
+                @RenderBody()
+            </main>
         </div>
     </div>
+
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+
     @if ((pageModel?.EnableZoneMap ?? false) && !isAccountPage)
     {
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     }
+
     <script src="~/js/site.js" asp-append-version="true"></script>
+
+    @if (isEndUserPage)
+    {
+        <script src="~/js/user-language.js" asp-append-version="true"></script>
+    }
+
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

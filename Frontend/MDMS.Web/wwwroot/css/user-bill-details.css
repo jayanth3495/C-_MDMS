@@ -559,3 +559,121 @@
     }
 
 }
+
+/* =========================================
+   BILL DETAILS - DARK THEME OVERRIDES
+   Scoped only to the End User Bill Details page
+========================================= */
+
+body.dark .bill-details-page {
+    color: #e5edf7;
+}
+
+/* Page heading */
+body.dark .bill-page-header h1 {
+    color: #f1f5fb;
+}
+
+body.dark .bill-page-header p {
+    color: #a7b6c8;
+}
+
+body.dark .bill-back-link {
+    color: #79bdf0;
+}
+
+body.dark .bill-back-link:hover {
+    color: #a4d5fa;
+}
+
+/* Information cards */
+body.dark .bill-information-card {
+    background: #17283c;
+    border-color: #2b4058;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+
+/* Card headings */
+body.dark .bill-card-header h3 {
+    color: #edf4fc;
+}
+
+body.dark .bill-card-header p {
+    color: #a7b6c8;
+}
+
+/* Detail rows */
+body.dark .bill-detail-row {
+    border-bottom-color: #2b4058;
+}
+
+body.dark .bill-detail-row span {
+    color: #a7b6c8;
+}
+
+body.dark .bill-detail-row strong {
+    color: #edf4fc;
+}
+
+/* Consumption summary */
+body.dark .bill-consumption-number {
+    color: #75bdf0;
+}
+
+body.dark .bill-consumption-unit {
+    color: #b2c1d2;
+}
+
+body.dark .bill-consumption-content p {
+    color: #a7b6c8;
+}
+
+/* Total bill summary */
+body.dark .bill-total-card {
+    background: #1b3048;
+    border-color: #304b67;
+}
+
+body.dark .bill-total-information > span,
+body.dark .bill-total-information p {
+    color: #a7b6c8;
+}
+
+body.dark .bill-total-information h3 {
+    color: #edf4fc;
+}
+
+body.dark .bill-total-amount {
+    color: #79bdf0;
+}
+
+/* Secondary button */
+body.dark .bill-secondary-button {
+    color: #e5edf7;
+    background: #1b3048;
+    border-color: #38516c;
+}
+
+body.dark .bill-secondary-button:hover {
+    color: #8bc9f5;
+    border-color: #65afe8;
+}
+
+/* Error state */
+body.dark .bill-error-card {
+    background: #392426;
+    border-color: #754044;
+}
+
+body.dark .bill-error-card h3 {
+    color: #ffb4ad;
+}
+
+body.dark .bill-error-card p {
+    color: #e5bfc0;
+}
+
+body.dark .bill-error-card a {
+    color: #8bc9f5;
+}
+

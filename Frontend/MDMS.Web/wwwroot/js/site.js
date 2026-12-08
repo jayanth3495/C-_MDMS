@@ -312,7 +312,22 @@ function renderTable(root, payload, pageData = null) {
 
   if (!Array.isArray(rows) || (!rows.length && !canManage)) return;
   const serverPaged = pageData && Number.isInteger(pageData.page) && Number.isInteger(pageData.pageSize) && Number.isInteger(pageData.totalCount);
-  const keys = rows.length ? Object.keys(rows[0]).filter((key) => typeof rows[0][key] !== "object") : [];
+
+  // Hide billing date fields only on the End User Bills & Payments page.
+  // The original API data remains unchanged.
+  const hiddenEndUserBillDateFields = new Set([
+  "periodstart",
+  "periodend",
+  "issuedat",
+  "dueat"
+]);
+
+  const keys = rows.length
+    ? Object.keys(rows[0]).filter((key) =>
+        typeof rows[0][key] !== "object" &&
+        !(isEndUserBills && hiddenEndUserBillDateFields.has(key.toLowerCase())))
+    : [];
+
   const statusKey = keys.find((key) => /status|severity|isactive|isread/i.test(key));
   const card = document.createElement("div");
   card.className = "table-card";

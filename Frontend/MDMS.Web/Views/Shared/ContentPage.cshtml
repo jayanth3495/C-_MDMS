@@ -1,207 +1,267 @@
+
 @model MDMS.Web.ViewModels.PageViewModel
 @using System.Text.Json
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 
 <section class="page-header">
-  <div>
-    <h1>@Model.Title</h1>
-    <p>@Model.Subtitle</p>
-  </div>
-  <div class="page-actions">
-    <a class="btn btn-outline-primary" href="/reports/summary.pdf@(Model.SelectedZoneId is int summaryZoneId && (string?)ViewData["Role"] == "zone" ? $"?zoneId={summaryZoneId}" : string.Empty)">Download PDF report</a>
-    @if (Model.Title.StartsWith("Bill Details", StringComparison.OrdinalIgnoreCase) && Model.ApiPath is not null)
-    {
-      var billId = Model.ApiPath.Split('/').Last();
-      <a class="btn btn-outline-primary" href="/reports/bills/@(billId).pdf">Download bill PDF</a>
-    }
-    @if (Model.Title.Contains("Meter", StringComparison.OrdinalIgnoreCase))
-    {
-      <a class="btn btn-outline-primary" href="/reports/export/meters?zoneId=@Model.SelectedZoneId&amp;search=@Context.Request.Query["search"]&amp;status=@Context.Request.Query["status"]&amp;sortBy=@Context.Request.Query["sortBy"]&amp;sortDescending=@Context.Request.Query["sortDescending"]">Export CSV</a>
-    }
-    else if (Model.Title.Contains("Bill", StringComparison.OrdinalIgnoreCase))
-    {
-      <a class="btn btn-outline-primary" href="/reports/export/bills?zoneId=@Model.SelectedZoneId&amp;search=@Context.Request.Query["search"]&amp;status=@Context.Request.Query["status"]&amp;month=@Context.Request.Query["month"]&amp;year=@Context.Request.Query["year"]&amp;sortBy=@Context.Request.Query["sortBy"]&amp;sortDescending=@Context.Request.Query["sortDescending"]">Export CSV</a>
-    }
-    else if (((string?)ViewData["Role"] is "enterprise" or "zone") && (Model.Title.Contains("User", StringComparison.OrdinalIgnoreCase) || Model.Title.Contains("Customer", StringComparison.OrdinalIgnoreCase)))
-    {
-      <a class="btn btn-outline-primary" href="/reports/export/customers?zoneId=@Model.SelectedZoneId&amp;search=@Context.Request.Query["search"]&amp;isActive=@Context.Request.Query["isActive"]&amp;sortBy=@Context.Request.Query["sortBy"]&amp;sortDescending=@Context.Request.Query["sortDescending"]">Export CSV</a>
-    }
-    else if (((string?)ViewData["Role"] == "enterprise") && Model.Title.Contains("Audit", StringComparison.OrdinalIgnoreCase))
-    {
-      <a class="btn btn-outline-primary" href="/reports/export/audit?entityType=@Context.Request.Query["entityType"]&amp;actor=@Context.Request.Query["actor"]&amp;action=@Context.Request.Query["action"]&amp;from=@Context.Request.Query["from"]&amp;to=@Context.Request.Query["to"]&amp;searchAudit=@Context.Request.Query["search"]&amp;sortBy=@Context.Request.Query["sortBy"]&amp;sortDescending=@Context.Request.Query["sortDescending"]">Export CSV</a>
-    }
-    <button type="button" class="btn btn-primary refresh-button" id="refreshButton" onclick="refreshPage(this)">
-      <span class="refresh-icon" aria-hidden="true">↻</span>
-      <span>Refresh</span>
-    </button>
-  </div>
+    <div>
+        <h1>@Model.Title</h1>
+        <p>@Model.Subtitle</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-outline-primary" href="/reports/summary.pdf@(Model.SelectedZoneId is int summaryZoneId && (string?)ViewData["Role"] == "zone" ? $"?zoneId={summaryZoneId}" : string.Empty)">Download PDF report</a>
+
+        @if (Model.Title.StartsWith("Bill Details", StringComparison.OrdinalIgnoreCase) && Model.ApiPath is not null)
+        {
+            var billId = Model.ApiPath.Split('/').Last();
+            <a class="btn btn-outline-primary" href="/reports/bills/@(billId).pdf">Download bill PDF</a>
+        }
+
+        @if (Model.Title.Contains("Meter", StringComparison.OrdinalIgnoreCase))
+        {
+            <a class="btn btn-outline-primary" href="/reports/export/meters?zoneId=@Model.SelectedZoneId&amp;search=@Context.Request.Query["search"]&amp;status=@Context.Request.Query["status"]&amp;sortBy=@Context.Request.Query["sortBy"]&amp;sortDescending=@Context.Request.Query["sortDescending"]">Export CSV</a>
+        }
+        else if (Model.Title.Contains("Bill", StringComparison.OrdinalIgnoreCase))
+        {
+            <a class="btn btn-outline-primary" href="/reports/export/bills?zoneId=@Model.SelectedZoneId&amp;search=@Context.Request.Query["search"]&amp;status=@Context.Request.Query["status"]&amp;month=@Context.Request.Query["month"]&amp;year=@Context.Request.Query["year"]&amp;sortBy=@Context.Request.Query["sortBy"]&amp;sortDescending=@Context.Request.Query["sortDescending"]">Export CSV</a>
+        }
+        else if (((string?)ViewData["Role"] is "enterprise" or "zone") && (Model.Title.Contains("User", StringComparison.OrdinalIgnoreCase) || Model.Title.Contains("Customer", StringComparison.OrdinalIgnoreCase)))
+        {
+            <a class="btn btn-outline-primary" href="/reports/export/customers?zoneId=@Model.SelectedZoneId&amp;search=@Context.Request.Query["search"]&amp;isActive=@Context.Request.Query["isActive"]&amp;sortBy=@Context.Request.Query["sortBy"]&amp;sortDescending=@Context.Request.Query["sortDescending"]">Export CSV</a>
+        }
+        else if (((string?)ViewData["Role"] == "enterprise") && Model.Title.Contains("Audit", StringComparison.OrdinalIgnoreCase))
+        {
+            <a class="btn btn-outline-primary" href="/reports/export/audit?entityType=@Context.Request.Query["entityType"]&amp;actor=@Context.Request.Query["actor"]&amp;action=@Context.Request.Query["action"]&amp;from=@Context.Request.Query["from"]&amp;to=@Context.Request.Query["to"]&amp;searchAudit=@Context.Request.Query["search"]&amp;sortBy=@Context.Request.Query["sortBy"]&amp;sortDescending=@Context.Request.Query["sortDescending"]">Export CSV</a>
+        }
+
+        <button type="button" class="btn btn-primary refresh-button" id="refreshButton" onclick="refreshPage(this)">
+            <span class="refresh-icon" aria-hidden="true">↻</span>
+            <span>Refresh</span>
+        </button>
+    </div>
 </section>
 
 @if (Context.Request.Query.ContainsKey("saved"))
 {
-  <p class="import-summary" role="status">Your changes have been saved.</p>
+    <p class="import-summary" role="status" data-no-translate>Your changes have been saved.</p>
 }
 
 @if (Model.Title.Contains("Reports & Analytics", StringComparison.OrdinalIgnoreCase) && (ViewData["Role"] is "zone" or "enterprise"))
 {
-  var reportPeriod = Context.Request.Query["period"].ToString();
-  if (string.IsNullOrWhiteSpace(reportPeriod)) { reportPeriod = "month"; }
-  var reportStartDate = Context.Request.Query["startDate"].ToString();
-  if (string.IsNullOrWhiteSpace(reportStartDate)) { reportStartDate = ViewData["ReportStartDate"] as string ?? string.Empty; }
-  var reportEndDate = Context.Request.Query["endDate"].ToString();
-  if (string.IsNullOrWhiteSpace(reportEndDate)) { reportEndDate = ViewData["ReportEndDate"] as string ?? string.Empty; }
-  <form class="report-filter-bar" method="get" action="@Context.Request.Path">
-    @if ((string?)ViewData["Role"] == "zone" && Model.SelectedZoneId is int reportZoneId)
-    {
-      <input type="hidden" name="zoneId" value="@reportZoneId" />
-    }
-    <label>Period
-      <select name="period">
-        <option value="day" selected="@(reportPeriod == "day")">Day</option>
-        <option value="week" selected="@(reportPeriod == "week")">Week</option>
-        <option value="month" selected="@(reportPeriod == "month")">Month</option>
-        <option value="year" selected="@(reportPeriod == "year")">Year</option>
-      </select>
-    </label>
-    <label>Start date<input type="date" name="startDate" value="@reportStartDate" /></label>
-    <label>End date<input type="date" name="endDate" value="@reportEndDate" /></label>
-    @if ((string?)ViewData["Role"] == "enterprise")
-    {
-      <label>Zone ID<input type="number" name="zoneId" min="1" value="@Context.Request.Query["zoneId"]" placeholder="All zones" /></label>
-    }
-    <label>Meter ID<input type="number" name="meterId" min="1" value="@Context.Request.Query["meterId"]" placeholder="All meters" /></label>
-    <button class="btn btn-primary" type="submit">Apply report filters</button>
-  </form>
+    var reportPeriod = Context.Request.Query["period"].ToString();
+    if (string.IsNullOrWhiteSpace(reportPeriod)) { reportPeriod = "month"; }
+
+    var reportStartDate = Context.Request.Query["startDate"].ToString();
+    if (string.IsNullOrWhiteSpace(reportStartDate)) { reportStartDate = ViewData["ReportStartDate"] as string ?? string.Empty; }
+
+    var reportEndDate = Context.Request.Query["endDate"].ToString();
+    if (string.IsNullOrWhiteSpace(reportEndDate)) { reportEndDate = ViewData["ReportEndDate"] as string ?? string.Empty; }
+
+    <form class="report-filter-bar" method="get" action="@Context.Request.Path">
+        @if ((string?)ViewData["Role"] == "zone" && Model.SelectedZoneId is int reportZoneId)
+        {
+            <input type="hidden" name="zoneId" value="@reportZoneId" />
+        }
+
+        <label>
+            Period
+            <select name="period">
+                <option value="day" selected="@(reportPeriod == "day")">Day</option>
+                <option value="week" selected="@(reportPeriod == "week")">Week</option>
+                <option value="month" selected="@(reportPeriod == "month")">Month</option>
+                <option value="year" selected="@(reportPeriod == "year")">Year</option>
+            </select>
+        </label>
+
+        <label>Start date<input type="date" name="startDate" value="@reportStartDate" /></label>
+        <label>End date<input type="date" name="endDate" value="@reportEndDate" /></label>
+
+        @if ((string?)ViewData["Role"] == "enterprise")
+        {
+            <label>Zone ID<input type="number" name="zoneId" min="1" value="@Context.Request.Query["zoneId"]" placeholder="All zones" /></label>
+        }
+
+        <label>Meter ID<input type="number" name="meterId" min="1" value="@Context.Request.Query["meterId"]" placeholder="All meters" /></label>
+        <button class="btn btn-primary" type="submit">Apply report filters</button>
+    </form>
 }
 
 @if (Model.EnableZoneAdminProvisioning && Model.SelectedZoneId is int adminZoneId)
 {
-  <section class="mdms-card customer-import-card">
-    <h2>Create a Zone Admin</h2>
-    @if (ViewData["ZoneAdminProvisionMessage"] is string adminMessage) { <p class="import-summary" role="status">@adminMessage</p> }
-    <form action="/management/zone-admins" method="post">
-      @Html.AntiForgeryToken()
-      <input type="hidden" name="zoneId" value="@adminZoneId" />
-      <label>Full name<input name="fullName" type="text" minlength="2" maxlength="160" required /></label>
-      <label>Email<input name="email" type="email" maxlength="254" required /></label>
-      <label>Employee number<input name="employeeNumber" type="text" maxlength="30" required /></label>
-      <button class="btn btn-primary" type="submit">Create Zone Admin account</button>
-    </form>
-  </section>
+    <section class="mdms-card customer-import-card">
+        <h2>Create a Zone Admin</h2>
+
+        @if (ViewData["ZoneAdminProvisionMessage"] is string adminMessage)
+        {
+            <p class="import-summary" role="status" data-no-translate>@adminMessage</p>
+        }
+
+        <form action="/management/zone-admins" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="zoneId" value="@adminZoneId" />
+            <label>Full name<input name="fullName" type="text" minlength="2" maxlength="160" required /></label>
+            <label>Email<input name="email" type="email" maxlength="254" required /></label>
+            <label>Employee number<input name="employeeNumber" type="text" maxlength="30" required /></label>
+            <button class="btn btn-primary" type="submit">Create Zone Admin account</button>
+        </form>
+    </section>
 }
 
 @if (Model.EnableCustomerImport)
 {
-  <section class="mdms-card customer-import-card">
-    <h2>Import customers</h2>
-    <p>Upload a CSV with columns: CustomerNumber, FullName, Email, Phone, Address. Maximum 1,000 rows and 5 MB.</p>
-    @if (ViewData["ImportSummary"] is string summary) { <p class="import-summary" role="status">@summary</p> }
-    @if (Model.CustomerImportErrors.Count > 0)
-    {
-      <details class="import-errors"><summary>Review @Model.CustomerImportErrors.Count invalid row(s)</summary><ul>@foreach (var error in Model.CustomerImportErrors) { <li>@error</li> }</ul></details>
-    }
-    @if (Model.CustomerImportJobId is Guid importJobId)
-    {
-      <form action="/zone/customers/import/confirm" method="post">
-        @Html.AntiForgeryToken()
-        <input type="hidden" name="jobId" value="@importJobId" />
-        <input type="hidden" name="zoneId" value="@Model.SelectedZoneId" />
-        <button class="btn btn-primary" type="submit">Confirm and import valid rows</button>
-      </form>
-    }
-    else
-    {
-      <form action="/zone/customers/import" method="post" enctype="multipart/form-data">
-        @Html.AntiForgeryToken()
-        <input type="hidden" name="zoneId" value="@Model.SelectedZoneId" />
-        <label for="customerCsv">Customer CSV</label>
-        <input id="customerCsv" name="file" type="file" accept=".csv,text/csv" required />
-        <button class="btn btn-primary" type="submit">Preview import</button>
-      </form>
-    }
-  </section>
+    <section class="mdms-card customer-import-card">
+        <h2>Import customers</h2>
+        <p>Upload a CSV with columns: CustomerNumber, FullName, Email, Phone, Address. Maximum 1,000 rows and 5 MB.</p>
+
+        @if (ViewData["ImportSummary"] is string summary)
+        {
+            <p class="import-summary" role="status" data-no-translate>@summary</p>
+        }
+
+        @if (Model.CustomerImportErrors.Count > 0)
+        {
+            <details class="import-errors">
+                <summary>Review @Model.CustomerImportErrors.Count invalid row(s)</summary>
+                <ul>
+                    @foreach (var error in Model.CustomerImportErrors)
+                    {
+                        <li data-no-translate>@error</li>
+                    }
+                </ul>
+            </details>
+        }
+
+        @if (Model.CustomerImportJobId is Guid importJobId)
+        {
+            <form action="/zone/customers/import/confirm" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="jobId" value="@importJobId" />
+                <input type="hidden" name="zoneId" value="@Model.SelectedZoneId" />
+                <button class="btn btn-primary" type="submit">Confirm and import valid rows</button>
+            </form>
+        }
+        else
+        {
+            <form action="/zone/customers/import" method="post" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="zoneId" value="@Model.SelectedZoneId" />
+                <label for="customerCsv">Customer CSV</label>
+                <input id="customerCsv" name="file" type="file" accept=".csv,text/csv" required />
+                <button class="btn btn-primary" type="submit">Preview import</button>
+            </form>
+        }
+    </section>
 }
 
 @if (Model.EnableMeterImport)
 {
-  <section class="mdms-card customer-import-card">
-    <h2>Import meters</h2>
-    <p>Upload a CSV with columns: CustomerNumber, SerialNumber, MeterType, Status, InstalledAt. Customers must belong to the selected zone. Maximum 1,000 rows and 5 MB.</p>
-    @if (ViewData["MeterImportSummary"] is string meterSummary) { <p class="import-summary" role="status">@meterSummary</p> }
-    @if (Model.MeterImportErrors.Count > 0)
-    {
-      <details class="import-errors"><summary>Review @Model.MeterImportErrors.Count invalid row(s)</summary><ul>@foreach (var error in Model.MeterImportErrors) { <li>@error</li> }</ul></details>
-    }
-    @if (Model.MeterImportJobId is Guid meterImportJobId)
-    {
-      <form action="/zone/meters/import/confirm" method="post">
-        @Html.AntiForgeryToken()
-        <input type="hidden" name="jobId" value="@meterImportJobId" />
-        <input type="hidden" name="zoneId" value="@Model.SelectedZoneId" />
-        <button class="btn btn-primary" type="submit">Confirm and import valid rows</button>
-      </form>
-    }
-    else
-    {
-      <form action="/zone/meters/import" method="post" enctype="multipart/form-data">
-        @Html.AntiForgeryToken()
-        <input type="hidden" name="zoneId" value="@Model.SelectedZoneId" />
-        <label for="meterCsv">Meter CSV</label>
-        <input id="meterCsv" name="file" type="file" accept=".csv,text/csv" required />
-        <button class="btn btn-primary" type="submit">Preview import</button>
-      </form>
-    }
-  </section>
+    <section class="mdms-card customer-import-card">
+        <h2>Import meters</h2>
+        <p>Upload a CSV with columns: CustomerNumber, SerialNumber, MeterType, Status, InstalledAt. Customers must belong to the selected zone. Maximum 1,000 rows and 5 MB.</p>
+
+        @if (ViewData["MeterImportSummary"] is string meterSummary)
+        {
+            <p class="import-summary" role="status" data-no-translate>@meterSummary</p>
+        }
+
+        @if (Model.MeterImportErrors.Count > 0)
+        {
+            <details class="import-errors">
+                <summary>Review @Model.MeterImportErrors.Count invalid row(s)</summary>
+                <ul>
+                    @foreach (var error in Model.MeterImportErrors)
+                    {
+                        <li data-no-translate>@error</li>
+                    }
+                </ul>
+            </details>
+        }
+
+        @if (Model.MeterImportJobId is Guid meterImportJobId)
+        {
+            <form action="/zone/meters/import/confirm" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="jobId" value="@meterImportJobId" />
+                <input type="hidden" name="zoneId" value="@Model.SelectedZoneId" />
+                <button class="btn btn-primary" type="submit">Confirm and import valid rows</button>
+            </form>
+        }
+        else
+        {
+            <form action="/zone/meters/import" method="post" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="zoneId" value="@Model.SelectedZoneId" />
+                <label for="meterCsv">Meter CSV</label>
+                <input id="meterCsv" name="file" type="file" accept=".csv,text/csv" required />
+                <button class="btn btn-primary" type="submit">Preview import</button>
+            </form>
+        }
+    </section>
 }
 
 @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
 {
-  <div class="alert-state">
-    <strong>Unable to load live data</strong>
-    <p>@Model.ErrorMessage</p>
-    @if (!string.IsNullOrWhiteSpace(Model.ApiPath))
-    {
-      <p class="api-path">Requested: @Model.ApiPath</p>
-    }
-  </div>
+    <div class="alert-state">
+        <strong>Unable to load live data</strong>
+        <p data-no-translate>@Model.ErrorMessage</p>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ApiPath))
+        {
+            <p class="api-path" data-no-translate>Requested: @Model.ApiPath</p>
+        }
+    </div>
 }
 else if (Model.ZoneSelectionRequired)
 {
-  <div class="empty-state selection-state">
-    <span class="selection-icon" aria-hidden="true">◎</span>
-    @if (Model.Zones.Count == 0)
-    {
-      <h2>No zones are available</h2>
-      <p>Zones could not be found in the database. Add zone records before using the Zone Admin preview.</p>
-    }
-    else
-    {
-      <h2>Select a zone to continue</h2>
-      <p>Choose an available zone from the header to view its dashboard, customers, meters, alerts and settings.</p>
-    }
-  </div>
+    <div class="empty-state selection-state">
+        <span class="selection-icon" aria-hidden="true">◎</span>
+
+        @if (Model.Zones.Count == 0)
+        {
+            <h2>No zones are available</h2>
+            <p>Zones could not be found in the database. Add zone records before using the Zone Admin preview.</p>
+        }
+        else
+        {
+            <h2>Select a zone to continue</h2>
+            <p>Choose an available zone from the header to view its dashboard, customers, meters, alerts and settings.</p>
+        }
+    </div>
 }
 else if (Model.Data is JsonElement data)
 {
-  var role = (string?)ViewData["Role"] ?? string.Empty;
-  var managementResource = (role, Model.Title) switch
-  {
-    ("enterprise", "Zone Management") => "zones",
-    ("enterprise", "Meter Management") or ("zone", "Meter Management") => "meters",
-    ("enterprise", "User & Role Management") => "users",
-    ("zone", "User Management") => "customers",
-    ("enterprise", "Settings & Configuration") => "settings-enterprise",
-    ("zone", "Settings") => "settings-zone",
-    _ => string.Empty
-  };
-  <div id="mdms-content" data-role="@role" data-zone-map="@Model.EnableZoneMap.ToString().ToLowerInvariant()" data-management-resource="@managementResource" data-zone-id="@Model.SelectedZoneId"></div>
-  @if (!string.IsNullOrEmpty(managementResource)) { <input type="hidden" id="management-antiforgery" value="@Antiforgery.GetAndStoreTokens(Context).RequestToken" /> }
-  <script id="mdms-api-data" type="application/json">@Html.Raw(JsonSerializer.Serialize(data))</script>
+    var role = (string?)ViewData["Role"] ?? string.Empty;
+
+    var managementResource = (role, Model.Title) switch
+    {
+        ("enterprise", "Zone Management") => "zones",
+        ("enterprise", "Meter Management") or ("zone", "Meter Management") => "meters",
+        ("enterprise", "User & Role Management") => "users",
+        ("zone", "User Management") => "customers",
+        ("enterprise", "Settings & Configuration") => "settings-enterprise",
+        ("zone", "Settings") => "settings-zone",
+        _ => string.Empty
+    };
+
+    <div id="mdms-content"
+         data-role="@role"
+         data-zone-map="@Model.EnableZoneMap.ToString().ToLowerInvariant()"
+         data-management-resource="@managementResource"
+         data-zone-id="@Model.SelectedZoneId"></div>
+
+    @if (!string.IsNullOrEmpty(managementResource))
+    {
+        <input type="hidden"
+               id="management-antiforgery"
+               value="@Antiforgery.GetAndStoreTokens(Context).RequestToken" />
+    }
+
+    <script id="mdms-api-data" type="application/json">@Html.Raw(JsonSerializer.Serialize(data))</script>
 }
 else
 {
-  <div class="empty-state">
-    <h2>No data available</h2>
-    <p>The API returned an empty result.</p>
-  </div>
+    <div class="empty-state">
+        <h2>No data available</h2>
+        <p>The API returned an empty result.</p>
+    </div>
 }
