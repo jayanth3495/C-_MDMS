@@ -46,6 +46,10 @@ public static class DependencyInjection
         // Phase 3 - Dummy Payment Management
         services.AddScoped<IPaymentService, MockPaymentService>();
 
+        // Phase 3 - Zone operations and bulk meter commands (RabbitMQ)
+        services.AddScoped<IPhase3Service, Phase3Service>();
+        services.AddSingleton<IMeterCommandPublisher, RabbitMeterCommandPublisher>();
+
         return services;
     }
 }

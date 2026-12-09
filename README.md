@@ -157,8 +157,30 @@ Override `ApiSettings:BaseUrl` in frontend configuration when the API uses anoth
 - Safe additive migrations preserve existing Phase 1 tables and backfill meter zone
   ownership from the existing customer-zone relationship.
 
-Phase 2 does not include tariff automation, payment processing, live meter ingestion,
-automatic alert generation, RabbitMQ, background workers or SignalR.
+## Phase 3
+
+Start the complete Phase 3 stack with Docker Compose:
+
+```powershell
+docker compose up --build
+```
+
+Services: Web at `http://localhost:8080`, API at `http://localhost:8081`,
+RabbitMQ management at `http://localhost:15672`, and PostgreSQL on port `5432`.
+The Phase 3 migration is applied automatically by API startup when
+`Database:SeedOnStartup=true`.
+
+Zone Admin pages:
+
+- `/zone/dashboard`
+- `/zone/meters`
+- `/zone/billing`
+- `/zone/alerts`
+- `/zone/commands`
+
+The API publishes each bulk meter command to RabbitMQ; `MDMS.Worker` consumes
+it, updates the persisted command status/result in PostgreSQL, and acknowledges
+the message only after the database update succeeds.
 
 ## Tests
 

@@ -8,6 +8,8 @@ public enum AlertStatus { Open, Acknowledged, Resolved }
 public enum AlertType { General, HighConsumption }
 public enum NotificationType { Bill, Alert, System }
 public enum ImportRowStatus { Invalid, Imported, Failed }
+public enum MeterCommandType { PingMeter, RequestLatestReading }
+public enum MeterCommandStatus { Pending, Queued, Processing, Succeeded, Failed }
 
 // Phase 3 - Dummy Payment Management
 public enum PaymentMethod
@@ -77,6 +79,7 @@ public sealed class Meter
     public Zone? Zone { get; set; }
     public ICollection<MeterReading> Readings { get; set; } = [];
     public ICollection<Bill> Bills { get; set; } = [];
+    public ICollection<BulkMeterCommand> BulkCommands { get; set; } = [];
 }
 
 public sealed class MeterReading
@@ -147,17 +150,23 @@ public sealed class Alert
 {
     public int Id { get; set; }
     public int? MeterId { get; set; }
+    public int? ZoneId { get; set; }
     public AlertType Type { get; set; } = AlertType.General;
     public decimal? ConsumptionKwh { get; set; }
     public decimal? ThresholdKwh { get; set; }
+    // Calendar-day period used by the admin high-consumption evaluation (HighConsumptionAlertService).
     public DateOnly? PeriodStart { get; set; }
     public DateOnly? PeriodEnd { get; set; }
+    // Exact-timestamp window used by the zone Phase 3 evaluation (Phase3Service).
+    public DateTimeOffset? EvaluationStart { get; set; }
+    public DateTimeOffset? EvaluationEnd { get; set; }
     public required string Title { get; set; }
     public required string Description { get; set; }
     public AlertSeverity Severity { get; set; }
     public AlertStatus Status { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Meter? Meter { get; set; }
+    public Zone? Zone { get; set; }
 }
 
 public sealed class Notification
@@ -251,4 +260,29 @@ public sealed class ImportRow
     public ImportRowStatus Status { get; set; }
     public string? ErrorMessage { get; set; }
     public ImportJob? ImportJob { get; set; }
+}
+
+public sealed class BulkCommandRequest
+{
+    public Guid Id { get; set; }
+    public int ZoneId { get; set; }
+    public int RequestedByUserId { get; set; }
+    public MeterCommandType CommandType { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public Zone? Zone { get; set; }
+    public ICollection<BulkMeterCommand> Commands { get; set; } = [];
+}
+
+public sealed class BulkMeterCommand
+{
+    public Guid Id { get; set; }
+    public Guid RequestId { get; set; }
+    public int MeterId { get; set; }
+    public MeterCommandStatus Status { get; set; }
+    public string? Result { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public int AttemptCount { get; set; }
+    public BulkCommandRequest? Request { get; set; }
+    public Meter? Meter { get; set; }
 }

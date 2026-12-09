@@ -42,6 +42,12 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<DateTimeOffset?>("EvaluationEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EvaluationStart")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("MeterId")
                         .HasColumnType("integer");
 
@@ -77,10 +83,19 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(30)")
                         .HasDefaultValue("General");
 
+                    b.Property<int?>("ZoneId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("MeterId")
                         .HasDatabaseName("IX_Alerts_MeterId");
+
+                    b.HasIndex("ZoneId");
+
+                    b.HasIndex("MeterId", "EvaluationStart", "EvaluationEnd")
+                        .IsUnique()
+                        .HasFilter("\"MeterId\" IS NOT NULL");
 
                     b.HasIndex("MeterId", "PeriodStart", "PeriodEnd")
                         .IsUnique()
@@ -234,6 +249,75 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("BillDays");
+                });
+
+            modelBuilder.Entity("MDMS.Domain.BulkCommandRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CommandType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RequestedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ZoneId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestedByUserId");
+
+                    b.HasIndex("ZoneId", "RequestedAt");
+
+                    b.ToTable("BulkCommandRequests");
+                });
+
+            modelBuilder.Entity("MDMS.Domain.BulkMeterCommand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MeterId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Result")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MeterId");
+
+                    b.HasIndex("RequestId", "MeterId")
+                        .IsUnique();
+
+                    b.ToTable("BulkMeterCommands");
                 });
 
             modelBuilder.Entity("MDMS.Domain.Customer", b =>
@@ -989,7 +1073,14 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("MeterId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("MDMS.Domain.Zone", "Zone")
+                        .WithMany()
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.Navigation("Meter");
+
+                    b.Navigation("Zone");
                 });
 
             modelBuilder.Entity("MDMS.Domain.Bill", b =>
@@ -1019,6 +1110,42 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Bill");
+                });
+
+            modelBuilder.Entity("MDMS.Domain.BulkCommandRequest", b =>
+                {
+                    b.HasOne("MDMS.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MDMS.Domain.Zone", "Zone")
+                        .WithMany()
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Zone");
+                });
+
+            modelBuilder.Entity("MDMS.Domain.BulkMeterCommand", b =>
+                {
+                    b.HasOne("MDMS.Domain.Meter", "Meter")
+                        .WithMany("BulkCommands")
+                        .HasForeignKey("MeterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MDMS.Domain.BulkCommandRequest", "Request")
+                        .WithMany("Commands")
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Meter");
+
+                    b.Navigation("Request");
                 });
 
             modelBuilder.Entity("MDMS.Domain.Customer", b =>
@@ -1220,6 +1347,11 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                     b.Navigation("PaymentTransactions");
                 });
 
+            modelBuilder.Entity("MDMS.Domain.BulkCommandRequest", b =>
+                {
+                    b.Navigation("Commands");
+                });
+
             modelBuilder.Entity("MDMS.Domain.Customer", b =>
                 {
                     b.Navigation("Bills");
@@ -1239,6 +1371,8 @@ namespace MDMS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MDMS.Domain.Meter", b =>
                 {
                     b.Navigation("Bills");
+
+                    b.Navigation("BulkCommands");
 
                     b.Navigation("Readings");
                 });

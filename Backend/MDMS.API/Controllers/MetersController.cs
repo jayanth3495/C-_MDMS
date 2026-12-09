@@ -23,6 +23,7 @@ public sealed class MetersController(IReadService service, IManagementService ma
             customerId = scopeCustomerId;
         }
         if (IsZoneAdmin && zoneId is null) zoneId = ZoneScopeId;
+        if (IsZoneAdmin && ZoneScopeId is int scopedZone) zoneId = scopedZone;
         return Ok(await ReadService.GetMetersAsync(page, pageSize, customerId, zoneId, cancellationToken, search, status, sortBy, sortDescending));
     }
 
@@ -35,6 +36,8 @@ public sealed class MetersController(IReadService service, IManagementService ma
     {
         var result = await ReadService.GetMeterAsync(id, cancellationToken);
         if (result is not null && IsEndUser && CustomerScopeId != result.CustomerId)
+            return Forbid();
+        if (result is not null && IsZoneAdmin && ZoneScopeId != result.ZoneId)
             return Forbid();
         return result is null ? NotFound() : Ok(result);
     }
@@ -53,6 +56,8 @@ public sealed class MetersController(IReadService service, IManagementService ma
             return NotFound();
         if (IsEndUser && CustomerScopeId != meter.CustomerId)
             return Forbid();
+        if (IsZoneAdmin && ZoneScopeId != meter.ZoneId)
+            return Forbid();
         (page, pageSize) = NormalizePaging(page, pageSize);
         return Ok(await ReadService.GetReadingsAsync(page, pageSize, id, null, cancellationToken, fromUtc, toExclusiveUtc));
     }
@@ -63,6 +68,7 @@ public sealed class MetersController(IReadService service, IManagementService ma
     {
         var customer = await ReadService.GetCustomerAsync(request.CustomerId, cancellationToken);
         if (customer is null) return NotFound();
+        if (IsZoneAdmin && customer.ZoneId != ZoneScopeId) return Forbid();
         var result = await management.CreateMeterAsync(request, Actor, cancellationToken);
         return result.NotFound ? NotFound(new ProblemDetails { Title = result.Error }) :
             result.Conflict ? Conflict(new ProblemDetails { Title = result.Error }) :
@@ -75,8 +81,10 @@ public sealed class MetersController(IReadService service, IManagementService ma
     {
         var existing = await ReadService.GetMeterAsync(id, cancellationToken);
         if (existing is null) return NotFound();
+        if (IsZoneAdmin && ZoneScopeId != existing.ZoneId) return Forbid();
         var customer = await ReadService.GetCustomerAsync(request.CustomerId, cancellationToken);
         if (customer is null) return NotFound();
+        if (IsZoneAdmin && customer.ZoneId != ZoneScopeId) return Forbid();
         var result = await management.UpdateMeterAsync(id, request, Actor, cancellationToken);
         return result.NotFound ? NotFound(new ProblemDetails { Title = result.Error }) :
             result.Conflict ? Conflict(new ProblemDetails { Title = result.Error }) :
@@ -90,6 +98,7 @@ public sealed class MetersController(IReadService service, IManagementService ma
         if (!Enum.IsDefined(request.Status)) return BadRequest(new ProblemDetails { Title = "Invalid meter status." });
         var existing = await ReadService.GetMeterAsync(id, cancellationToken);
         if (existing is null) return NotFound();
+        if (IsZoneAdmin && ZoneScopeId != existing.ZoneId) return Forbid();
         var result = await management.SetMeterStatusAsync(id, request.Status, Actor, cancellationToken);
         return result.NotFound ? NotFound() : Ok(result.Value);
     }

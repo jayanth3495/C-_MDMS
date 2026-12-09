@@ -1,5 +1,6 @@
 
 using MDMS.Domain;
+using MDMS.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -178,10 +179,17 @@ internal sealed class AlertConfiguration : IEntityTypeConfiguration<Alert>
         b.Property(x => x.Severity).HasConversion<string>().HasMaxLength(20);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
 
+        // Admin high-consumption evaluation: one alert per meter per calendar-day period.
         b.HasIndex(x => new { x.MeterId, x.PeriodStart, x.PeriodEnd })
             .HasDatabaseName("IX_Alerts_HighConsumption_Meter_Period")
             .IsUnique()
             .HasFilter("\"Type\" = 'HighConsumption' AND \"MeterId\" IS NOT NULL AND \"PeriodStart\" IS NOT NULL AND \"PeriodEnd\" IS NOT NULL");
+
+        // Phase 3 zone evaluation: one alert per meter per exact evaluation window.
+        // Alerts without an evaluation window keep NULLs, which PostgreSQL treats as distinct.
+        b.HasIndex(x => new { x.MeterId, x.EvaluationStart, x.EvaluationEnd })
+            .IsUnique()
+            .HasFilter("\"MeterId\" IS NOT NULL");
 
         b.HasIndex(x => x.MeterId).HasDatabaseName("IX_Alerts_MeterId");
 
@@ -189,6 +197,11 @@ internal sealed class AlertConfiguration : IEntityTypeConfiguration<Alert>
             .WithMany()
             .HasForeignKey(x => x.MeterId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        b.HasOne(x => x.Zone)
+            .WithMany()
+            .HasForeignKey(x => x.ZoneId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -333,5 +346,30 @@ internal sealed class ImportRowConfiguration : IEntityTypeConfiguration<ImportRo
             .WithMany()
             .HasForeignKey(x => x.MeterId)
             .OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class BulkCommandRequestConfiguration : IEntityTypeConfiguration<BulkCommandRequest>
+{
+    public void Configure(EntityTypeBuilder<BulkCommandRequest> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.CommandType).HasConversion<string>().HasMaxLength(30);
+        b.HasIndex(x => new { x.ZoneId, x.RequestedAt });
+        b.HasOne(x => x.Zone).WithMany().HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class BulkMeterCommandConfiguration : IEntityTypeConfiguration<BulkMeterCommand>
+{
+    public void Configure(EntityTypeBuilder<BulkMeterCommand> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.Result).HasMaxLength(4000);
+        b.HasIndex(x => new { x.RequestId, x.MeterId }).IsUnique();
+        b.HasOne(x => x.Request).WithMany(x => x.Commands).HasForeignKey(x => x.RequestId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Meter).WithMany(x => x.BulkCommands).HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
     }
 }

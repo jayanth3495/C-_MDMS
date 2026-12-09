@@ -1,0 +1,162 @@
+using MDMS.Application;
+using MDMS.Domain;
+using MDMS.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace MDMS.Infrastructure.Services;
+
+public sealed class Phase3Service(ApplicationDbContext db, IMeterCommandPublisher publisher) : IPhase3Service
+{
+    public async Task<IReadOnlyList<BillResponse>> GetZoneBillsAsync(int zoneId, CancellationToken ct) =>
+        await db.Bills.AsNoTracking().Where(x => x.Customer!.ZoneId == zoneId)
+            .OrderByDescending(x => x.IssuedAt)
+            .Select(x => new BillResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.BillNumber, x.PeriodStart, x.PeriodEnd, x.IssuedAt, x.DueAt, x.ConsumptionKwh, x.Amount, x.Status))
+            .ToListAsync(ct);
+
+    public async Task<ServiceResult<PaymentResponse>> MockPaymentAsync(int zoneId, int billId, MockPaymentRequest request, CancellationToken ct)
+    {
+        var bill = await db.Bills.Include(x => x.Customer).SingleOrDefaultAsync(x => x.Id == billId, ct);
+        if (bill is null) return new ServiceResult<PaymentResponse>(null, "Bill not found.", NotFound: true);
+        if (bill.Customer?.ZoneId != zoneId) return new ServiceResult<PaymentResponse>(null, "The bill belongs to another zone.", Forbidden: true);
+        if (bill.Status == BillStatus.Paid)
+            return new ServiceResult<PaymentResponse>(null, "This bill has already been paid.", Conflict: true);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var success = request.SimulateSuccess == 1;
+        var payment = new PaymentTransaction
+        {
+            BillId = bill.Id, ReferenceNumber = $"MOCK-{Guid.NewGuid():N}".ToUpperInvariant(),
+            Amount = bill.Amount, Method = request.Method, Status = success ? PaymentStatus.Succeeded : PaymentStatus.Failed,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.PaymentTransactions.Add(payment);
+        if (success) bill.Status = BillStatus.Paid;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new ServiceResult<PaymentResponse>(new PaymentResponse(payment.Id, payment.BillId, payment.ReferenceNumber, payment.Amount, payment.Method, payment.Status, payment.CreatedAt));
+    }
+
+    public async Task<IReadOnlyList<PaymentResponse>> GetPaymentHistoryAsync(int zoneId, int billId, CancellationToken ct) =>
+        await db.PaymentTransactions.AsNoTracking()
+            .Where(x => x.BillId == billId && x.Bill!.Customer!.ZoneId == zoneId)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new PaymentResponse(x.Id, x.BillId, x.ReferenceNumber, x.Amount, x.Method, x.Status, x.CreatedAt))
+            .ToListAsync(ct);
+
+    public async Task<ServiceResult<AlertResponse>> EvaluateAlertAsync(int zoneId, EvaluateAlertRequest request, CancellationToken ct)
+    {
+        var meter = await db.Meters.Include(x => x.Customer).SingleOrDefaultAsync(x => x.Id == request.MeterId, ct);
+        if (meter is null) return new ServiceResult<AlertResponse>(null, "Meter not found.", NotFound: true);
+        if (meter.ZoneId != zoneId) return new ServiceResult<AlertResponse>(null, "The meter belongs to another zone.", Forbidden: true);
+        var existing = await db.Alerts.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.MeterId == meter.Id && x.EvaluationStart == request.PeriodStart && x.EvaluationEnd == request.PeriodEnd, ct);
+        if (existing is not null)
+            return new ServiceResult<AlertResponse>(new AlertResponse(existing.Id, existing.MeterId, meter.SerialNumber, existing.Title, existing.Description, existing.Severity, existing.Status, existing.CreatedAt));
+
+        var opening = await db.MeterReadings.AsNoTracking().Where(x => x.MeterId == meter.Id && x.ReadAt <= request.PeriodStart).OrderByDescending(x => x.ReadAt).FirstOrDefaultAsync(ct);
+        var closing = await db.MeterReadings.AsNoTracking().Where(x => x.MeterId == meter.Id && x.ReadAt <= request.PeriodEnd).OrderByDescending(x => x.ReadAt).FirstOrDefaultAsync(ct);
+        if (opening is null || closing is null) return new ServiceResult<AlertResponse>(null, "Readings are not available for the selected period.");
+        var consumption = Phase3Calculations.CalculateConsumption(opening.CumulativeKwh, closing.CumulativeKwh);
+        var zoneSetting = await db.ZoneSettings.AsNoTracking().SingleOrDefaultAsync(x => x.ZoneId == zoneId, ct);
+        var threshold = zoneSetting?.HighConsumptionThreshold ?? 200m;
+        if (!Phase3Calculations.IsHighConsumption(consumption, threshold))
+            return new ServiceResult<AlertResponse>(null, "Consumption is at or below the configured threshold.");
+
+        var alert = new Alert
+        {
+            MeterId = meter.Id, ZoneId = zoneId, Type = AlertType.HighConsumption, ConsumptionKwh = consumption, ThresholdKwh = threshold,
+            EvaluationStart = request.PeriodStart, EvaluationEnd = request.PeriodEnd,
+            Title = "High consumption detected", Description = $"{meter.SerialNumber} consumed {consumption:N2} kWh, exceeding the threshold of {threshold:N2} kWh.",
+            Severity = AlertSeverity.High, Status = AlertStatus.Open, CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Alerts.Add(alert);
+        await db.SaveChangesAsync(ct);
+        return new ServiceResult<AlertResponse>(new AlertResponse(alert.Id, meter.Id, meter.SerialNumber, alert.Title, alert.Description, alert.Severity, alert.Status, alert.CreatedAt));
+    }
+
+    public async Task<IReadOnlyList<AlertResponse>> GetZoneAlertsAsync(int zoneId, CancellationToken ct) =>
+        await db.Alerts.AsNoTracking().Where(x => x.Meter!.ZoneId == zoneId)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new AlertResponse(x.Id, x.MeterId, x.Meter!.SerialNumber, x.Title, x.Description, x.Severity, x.Status, x.CreatedAt))
+            .ToListAsync(ct);
+
+    public async Task<ServiceResult<BulkCommandRequestResponse>> CreateBulkCommandsAsync(int zoneId, int userId, BulkCommandRequestDto request, CancellationToken ct)
+    {
+        var meterIds = request.MeterIds.Distinct().ToArray();
+        if (meterIds.Length == 0) return new ServiceResult<BulkCommandRequestResponse>(null, "Select at least one meter.");
+        var meters = await db.Meters.AsNoTracking().Where(x => meterIds.Contains(x.Id)).ToListAsync(ct);
+        if (meters.Count != meterIds.Length) return new ServiceResult<BulkCommandRequestResponse>(null, "One or more meter IDs are invalid.", NotFound: true);
+        if (meters.Any(x => x.ZoneId != zoneId)) return new ServiceResult<BulkCommandRequestResponse>(null, "One or more meters belong to another zone.", Forbidden: true);
+        var type = request.CommandType;
+        if (type is not (MeterCommandType.PingMeter or MeterCommandType.RequestLatestReading))
+            return new ServiceResult<BulkCommandRequestResponse>(null, "Invalid meter command type.");
+
+        var bulk = new BulkCommandRequest { Id = Guid.NewGuid(), ZoneId = zoneId, RequestedByUserId = userId, CommandType = type, RequestedAt = DateTimeOffset.UtcNow };
+        db.BulkCommandRequests.Add(bulk);
+        var items = meterIds.Select(meterId => new BulkMeterCommand
+        {
+            Id = Guid.NewGuid(), RequestId = bulk.Id, MeterId = meterId, Status = MeterCommandStatus.Pending, AttemptCount = 0
+        }).ToList();
+        db.BulkMeterCommands.AddRange(items);
+        await db.SaveChangesAsync(ct);
+
+        foreach (var item in items)
+        {
+            try
+            {
+                await publisher.PublishAsync(item.Id, bulk.Id, item.MeterId, type, ct);
+                item.Status = MeterCommandStatus.Queued;
+            }
+            catch { item.Status = MeterCommandStatus.Pending; }
+        }
+        await db.SaveChangesAsync(ct);
+        return new ServiceResult<BulkCommandRequestResponse>(await MapBulkAsync(bulk.Id, ct));
+    }
+
+    public async Task<ServiceResult<BulkCommandRequestResponse>> GetBulkRequestAsync(int zoneId, Guid requestId, CancellationToken ct)
+    {
+        var exists = await db.BulkCommandRequests.AsNoTracking().AnyAsync(x => x.Id == requestId && x.ZoneId == zoneId, ct);
+        return exists ? new ServiceResult<BulkCommandRequestResponse>(await MapBulkAsync(requestId, ct)) :
+            new ServiceResult<BulkCommandRequestResponse>(null, "Bulk command request not found.", NotFound: true);
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<BulkCommandItemResponse>>> GetBulkCommandsAsync(int zoneId, Guid requestId, CancellationToken ct)
+    {
+        var exists = await db.BulkCommandRequests.AsNoTracking().AnyAsync(x => x.Id == requestId && x.ZoneId == zoneId, ct);
+        if (!exists) return new ServiceResult<IReadOnlyList<BulkCommandItemResponse>>(null, "Bulk command request not found.", NotFound: true);
+        var bulk = await MapBulkAsync(requestId, ct);
+        return new ServiceResult<IReadOnlyList<BulkCommandItemResponse>>(bulk.Commands);
+    }
+
+    private async Task<BulkCommandRequestResponse> MapBulkAsync(Guid requestId, CancellationToken ct)
+    {
+        var request = await db.BulkCommandRequests.AsNoTracking().SingleAsync(x => x.Id == requestId, ct);
+        var commands = await db.BulkMeterCommands.AsNoTracking().Include(x => x.Meter)
+            .Where(x => x.RequestId == requestId)
+            .OrderBy(x => x.MeterId)
+            .Select(x => new BulkCommandItemResponse(x.Id, x.MeterId, x.Meter!.SerialNumber, x.Status, x.Result, x.StartedAt, x.CompletedAt, x.AttemptCount))
+            .ToListAsync(ct);
+        return new BulkCommandRequestResponse(request.Id, request.ZoneId, request.CommandType, request.RequestedAt, commands);
+    }
+
+    public async Task<Phase3ZoneDashboardResponse> GetZoneDashboardAsync(int zoneId, DateTimeOffset periodStart, DateTimeOffset periodEnd, CancellationToken ct)
+    {
+        var zone = await db.Zones.AsNoTracking().SingleAsync(x => x.Id == zoneId, ct);
+        var meters = db.Meters.AsNoTracking().Where(x => x.ZoneId == zoneId);
+        var bills = db.Bills.AsNoTracking().Where(x => x.Customer!.ZoneId == zoneId && x.IssuedAt >= periodStart && x.IssuedAt <= periodEnd);
+        var recentActivity = await db.MeterReadings.AsNoTracking().Where(x => x.Meter!.ZoneId == zoneId)
+            .OrderByDescending(x => x.ReadAt).Take(10)
+            .Select(x => new MeterReadingResponse(x.Id, x.MeterId, x.Meter!.SerialNumber, x.ReadAt, x.ConsumptionKwh, x.CumulativeKwh)).ToListAsync(ct);
+        var recentAlerts = await db.Alerts.AsNoTracking().Where(x => x.Meter!.ZoneId == zoneId).OrderByDescending(x => x.CreatedAt).Take(10)
+            .Select(x => new AlertResponse(x.Id, x.MeterId, x.Meter!.SerialNumber, x.Title, x.Description, x.Severity, x.Status, x.CreatedAt)).ToListAsync(ct);
+        var recentBills = await db.Bills.AsNoTracking().Where(x => x.Customer!.ZoneId == zoneId).OrderByDescending(x => x.IssuedAt).Take(10)
+            .Select(x => new BillResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.BillNumber, x.PeriodStart, x.PeriodEnd, x.IssuedAt, x.DueAt, x.ConsumptionKwh, x.Amount, x.Status)).ToListAsync(ct);
+        var consumption = await db.MeterReadings.AsNoTracking().Where(x => x.Meter!.ZoneId == zoneId && x.ReadAt >= periodStart && x.ReadAt <= periodEnd)
+            .GroupBy(x => x.ReadAt.Date)
+            .Select(x => new ConsumptionBucketResponse(x.Key.ToString("yyyy-MM-dd"), x.Sum(r => r.ConsumptionKwh), x.Count())).ToListAsync(ct);
+        return new Phase3ZoneDashboardResponse(zoneId, zone.Name, await meters.CountAsync(ct), await db.Customers.CountAsync(x => x.ZoneId == zoneId, ct),
+            await bills.CountAsync(ct), await bills.CountAsync(x => x.Status == BillStatus.Paid, ct), await bills.CountAsync(x => x.Status != BillStatus.Paid, ct),
+            await db.Alerts.CountAsync(x => x.Meter!.ZoneId == zoneId && x.Severity == AlertSeverity.High, ct),
+            await db.BulkCommandRequests.CountAsync(x => x.ZoneId == zoneId, ct),
+            recentActivity, recentAlerts, recentBills, consumption);
+    }
+}
