@@ -18,6 +18,7 @@ public sealed class AlertsController(IReadService service) : ApiControllerBase(s
     {
         (page, pageSize) = NormalizePaging(page, pageSize);
         if (IsZoneAdmin && zoneId is null) zoneId = ZoneScopeId;
+        if (IsZoneAdmin && ZoneScopeId is int scopedZone) zoneId = scopedZone;
         if (from.HasValue && to.HasValue && to < from) return BadRequest(new ProblemDetails { Title = "The date range is invalid." });
         return Ok(await ReadService.GetAlertsAsync(page, pageSize, zoneId, status, cancellationToken, severity, meterId, search, from, to, sortBy, sortDescending));
     }

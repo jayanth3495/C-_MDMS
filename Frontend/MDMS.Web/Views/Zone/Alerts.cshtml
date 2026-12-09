@@ -1,0 +1,41 @@
+@using System.Text.Json
+@{
+    ViewData["Title"] = "High-Consumption Alerts";
+    var meters = ViewBag.Meters as JsonElement?;
+    var alerts = ViewBag.Alerts as JsonElement?;
+}
+<section class="page-header"><div><h1>High-Consumption Alerts</h1><p>Evaluate stored meter consumption and review zone alerts.</p></div></section>
+@if (TempData["AlertMessage"] is string message) { <p class="import-summary" role="status">@message</p> }
+<section class="mdms-card">
+    <h2>Evaluate consumption</h2>
+    <form method="post" action="/zone/alerts/evaluate" class="report-filter-bar">
+        @Html.AntiForgeryToken()
+        <label>Meter<select name="meterId" required><option value="">Select a meter</option>
+            @if (meters is JsonElement meterData && meterData.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var meter in items.EnumerateArray())
+                {
+                    var meterId = meter.GetProperty("id").GetInt32();
+                    var serialNumber = meter.GetProperty("serialNumber").GetString();
+                    <option value="@meterId">@serialNumber</option>
+                }
+            }
+        </select></label>
+        <label>Period start<input type="datetime-local" name="periodStart" required /></label>
+        <label>Period end<input type="datetime-local" name="periodEnd" required /></label>
+        <button class="btn btn-primary" type="submit">Evaluate</button>
+    </form>
+</section>
+<section class="mdms-card">
+    <h2>Zone alerts</h2>
+    @if (alerts is JsonElement alertData && alertData.TryGetProperty("items", out var alertItems) && alertItems.ValueKind == JsonValueKind.Array && alertItems.GetArrayLength() > 0)
+    {
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>Meter</th><th>Title</th><th>Severity</th><th>Status</th><th>Date</th></tr></thead><tbody>
+        @foreach (var alert in alertItems.EnumerateArray())
+        {
+            <tr><td>@(alert.TryGetProperty("meterSerialNumber", out var serial) ? serial.GetString() : "")</td><td>@alert.GetProperty("title").GetString()</td><td><span class="status-badge">@alert.GetProperty("severity").GetString()</span></td><td><span class="status-badge">@alert.GetProperty("status").GetString()</span></td><td>@alert.GetProperty("createdAt").GetString()</td></tr>
+        }
+        </tbody></table></div>
+    }
+    else { <div class="empty-state"><h2>No alerts</h2><p>No high-consumption alerts have been created for this zone.</p></div> }
+</section>
