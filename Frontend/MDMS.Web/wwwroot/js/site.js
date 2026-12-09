@@ -1,4 +1,4 @@
-﻿
+
 // Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
 // for details on configuring this project to bundle and minify static web assets.
 
@@ -83,9 +83,7 @@ function refreshPage(button) {
   window.setTimeout(() => window.location.reload(), 160);
 }
 
-function renderMdmsContent() {
-  const root = document.getElementById("mdms-content");
-  const source = document.getElementById("mdms-api-data");
+function renderMdmsContent(root = document.getElementById("mdms-content"), source = document.getElementById("mdms-api-data")) {
   if (!root || !source) return;
 
   let data;
@@ -316,21 +314,27 @@ function renderTable(root, payload, pageData = null) {
   // Hide billing date fields only on the End User Bills & Payments page.
   // The original API data remains unchanged.
   const hiddenEndUserBillDateFields = new Set([
-  "periodstart",
-  "periodend",
   "issuedat",
   "dueat"
 ]);
 
-  const keys = rows.length
-    ? Object.keys(rows[0]).filter((key) =>
-        typeof rows[0][key] !== "object" &&
+  const endUserBillFields = new Set([
+    "meterid", "meternumber", "openingreading", "closingreading", "tariffperkwh", "generatedat"
+  ]);
+  const rowKeys = isEndUserBills
+    ? [...new Set(rows.flatMap((row) => Object.keys(row)))]
+    : rows.length ? Object.keys(rows[0]) : [];
+  const keys = rowKeys.length
+    ? rowKeys.filter((key) =>
+        (typeof rows[0][key] !== "object" ||
+          (isEndUserBills && endUserBillFields.has(key.toLowerCase()) &&
+            rows.every((row) => Object.hasOwn(row, key)))) &&
         !(isEndUserBills && hiddenEndUserBillDateFields.has(key.toLowerCase())))
     : [];
 
   const statusKey = keys.find((key) => /status|severity|isactive|isread/i.test(key));
   const card = document.createElement("div");
-  card.className = "table-card";
+  card.className = isEndUserBills ? "table-card bill-history-table-card" : "table-card";
   card.innerHTML = `<p class="management-message" role="status" aria-live="polite"></p><div class="table-toolbar"><label class="table-search-label">Search<input type="search" class="table-search" placeholder="Search this table..." aria-label="Search table"></label>` +
     `${statusKey ? `<label class="table-filter-label">Status<select class="table-status-filter" aria-label="Filter by status"><option value="">All</option></select></label>` : ""}` +
     `${canManage && managementResource !== "users" ? '<button type="button" class="btn btn-primary management-create">Add record</button>' : ""}` +
@@ -338,6 +342,8 @@ function renderTable(root, payload, pageData = null) {
     `<tbody></tbody></table></div><div class="table-pagination"><span class="table-count"></span><div><button type="button" class="btn btn-secondary table-prev">Previous</button><button type="button" class="btn btn-secondary table-next">Next</button></div></div>`;
   root.appendChild(card);
 
+  const queryPrefix = root.dataset.queryPrefix || "";
+  const queryKey = (key) => queryPrefix ? `${queryPrefix}${key[0].toUpperCase()}${key.slice(1)}` : key;
   const pageSize = serverPaged ? pageData.pageSize : 10;
   let page = 0;
   let sortKey = null;
@@ -359,7 +365,7 @@ function renderTable(root, payload, pageData = null) {
         ? `<td class="table-actions">${billId !== undefined && billId !== null ? `<a class="btn btn-secondary" href="/user/bills/${encodeURIComponent(String(billId))}">View</a>` : "-"}</td>`
         : "";
 
-    return `<tr>${keys.map((key) => `<td>${renderTableValue(row[key])}</td>`).join("")}${actions}</tr>`;
+    return `<tr>${keys.map((key) => `<td>${renderTableValue(row[key], key)}</td>`).join("")}${actions}</tr>`;
   }).join("");
 
   const bindManagement = (items) => {
@@ -379,16 +385,16 @@ function renderTable(root, payload, pageData = null) {
 
   if (serverPaged) {
     const query = new URLSearchParams(window.location.search);
-    search.value = query.get("search") ?? "";
+    search.value = query.get(queryKey("search")) ?? "";
     if (statusFilter && statusKey) {
       const filterKey = statusKey.toLowerCase() === "isactive" ? "isActive" : statusKey.toLowerCase() === "isread" ? "isRead" : statusKey.toLowerCase() === "severity" ? "severity" : "status";
-      statusFilter.value = query.get(filterKey) ?? "";
+      statusFilter.value = query.get(queryKey(filterKey)) ?? "";
     }
     const submitQuery = (update) => {
       const next = new URL(window.location.href);
       const params = next.searchParams;
-      params.set("page", "1");
-      params.set("pageSize", String(pageSize));
+      params.set(queryKey("page"), "1");
+      params.set(queryKey("pageSize"), String(pageSize));
       update(params);
       window.location.assign(next);
     };
@@ -397,23 +403,25 @@ function renderTable(root, payload, pageData = null) {
       window.clearTimeout(searchTimer);
       searchTimer = window.setTimeout(() => submitQuery((params) => {
         const term = search.value.trim();
-        if (term) params.set("search", term); else params.delete("search");
+        if (term) params.set(queryKey("search"), term); else params.delete(queryKey("search"));
       }), 350);
     });
     statusFilter?.addEventListener("change", () => submitQuery((params) => {
       const filterKey = statusKey.toLowerCase() === "isactive" ? "isActive" : statusKey.toLowerCase() === "isread" ? "isRead" : statusKey.toLowerCase() === "severity" ? "severity" : "status";
-      if (statusFilter.value) params.set(filterKey, statusFilter.value); else params.delete(filterKey);
+      if (statusFilter.value) params.set(queryKey(filterKey), statusFilter.value); else params.delete(queryKey(filterKey));
     }));
     card.querySelectorAll(".sort-button").forEach((button) => button.addEventListener("click", () => submitQuery((params) => {
       const nextKey = button.dataset.sort;
-      const descending = params.get("sortBy") === nextKey ? params.get("sortDescending") !== "true" : false;
-      params.set("sortBy", nextKey);
-      params.set("sortDescending", String(descending));
+      const sortByKey = queryKey("sortBy");
+      const sortDescendingKey = queryKey("sortDescending");
+      const descending = params.get(sortByKey) === nextKey ? params.get(sortDescendingKey) !== "true" : false;
+      params.set(sortByKey, nextKey);
+      params.set(sortDescendingKey, String(descending));
     })));
     const serverUpdate = (nextPage) => {
       const next = new URL(window.location.href);
-      next.searchParams.set("page", String(nextPage));
-      next.searchParams.set("pageSize", String(pageSize));
+      next.searchParams.set(queryKey("page"), String(nextPage));
+      next.searchParams.set(queryKey("pageSize"), String(pageSize));
       window.location.assign(next);
     };
     const serverBody = card.querySelector("tbody");
@@ -482,11 +490,30 @@ function renderChart(root, key, rows) {
   root.appendChild(card);
 }
 
-function renderTableValue(value) {
+function renderTableValue(value, key = "") {
   if (value === null || value === undefined) return "-";
   if (typeof value === "boolean") return value ? "Enabled" : "Disabled";
   if (typeof value === "string" && /^(Paid|Pending|Overdue|Active|Inactive|Open|Acknowledged|Critical|Medium|Faulty|Unpaid)$/i.test(value))
     return `<span class="status-badge status-${value.toLowerCase()}">${escapeHtml(value)}</span>`;
+  if (["periodstart", "periodend"].includes(key.toLowerCase()) && typeof value === "string") {
+    const dateParts = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+    if (dateParts) {
+      const calendarDate = new Date(Date.UTC(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3])));
+      return escapeHtml(new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
+      }).format(calendarDate));
+    }
+  }
+  if (key.toLowerCase() === "generatedat") {
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit", month: "short", year: "numeric",
+        hour: "2-digit", minute: "2-digit", hour12: true
+      }).formatToParts(date).reduce((result, part) => ({ ...result, [part.type]: part.value }), {});
+      return escapeHtml(`${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute} ${String(parts.dayPeriod).toUpperCase()}`);
+    }
+  }
   return escapeHtml(formatValue(value));
 }
 

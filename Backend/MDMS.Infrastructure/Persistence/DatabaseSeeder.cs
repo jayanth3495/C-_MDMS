@@ -239,26 +239,34 @@ public static class DatabaseSeeder
         await db.SaveChangesAsync(ct);
     }
 
-    public static async Task SeedHistoricalPaymentTransactionsAsync(ApplicationDbContext db, CancellationToken ct = default)
+    public static async Task SeedHistoricalPaymentTransactionsAsync(
+        ApplicationDbContext db,
+        CancellationToken ct = default)
     {
-        var paidBillsWithoutPayments = await db.Bills
+        var paidBillsWithoutSuccessfulPayment = await db.Bills
+            .AsNoTracking()
             .Where(bill => bill.Status == BillStatus.Paid &&
-                !db.PaymentTransactions.Any(payment => payment.BillId == bill.Id))
+                !db.PaymentTransactions.Any(payment =>
+                    payment.BillId == bill.Id &&
+                    payment.Status == PaymentStatus.Succeeded))
+            .OrderBy(bill => bill.Id)
+            .Select(bill => new { bill.Id, bill.Amount, bill.IssuedAt })
             .ToListAsync(ct);
-        foreach (var bill in paidBillsWithoutPayments)
+
+        foreach (var bill in paidBillsWithoutSuccessfulPayment)
         {
             db.PaymentTransactions.Add(new PaymentTransaction
             {
                 BillId = bill.Id,
                 ReferenceNumber = $"SEED-PAYMENT-{bill.Id}",
                 Amount = bill.Amount,
-                Method = "UPI",
+                Method = (PaymentMethod)(bill.Id % 3),
                 Status = PaymentStatus.Succeeded,
-                AttemptedAt = bill.IssuedAt
+                CreatedAt = bill.IssuedAt.AddDays(1).AddHours(bill.Id % 12)
             });
         }
 
-        if (paidBillsWithoutPayments.Count > 0)
+        if (paidBillsWithoutSuccessfulPayment.Count > 0)
             await db.SaveChangesAsync(ct);
     }
 }

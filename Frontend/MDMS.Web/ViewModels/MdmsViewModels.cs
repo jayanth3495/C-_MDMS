@@ -60,12 +60,21 @@ public sealed class ProfileSettingsViewModel
 {
     [Required, StringLength(160, MinimumLength = 2)] public string FullName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
-    [StringLength(30)] public string? Phone { get; set; }
+    // Same rule as the API's ProfileWriteRequest (MDMS.Application.ProfileValidation).
+    [StringLength(30), RegularExpression(@"^\+?[0-9 ()\-]{7,20}$",
+        ErrorMessage = "Enter a valid phone number (digits, spaces, hyphens or brackets, optionally starting with +).")]
+    public string? Phone { get; set; }
     [StringLength(300)] public string? Address { get; set; }
     public bool EmailNotificationsEnabled { get; set; }
     public bool SmsNotificationsEnabled { get; set; }
     public string? Message { get; set; }
     public string? ErrorMessage { get; set; }
+}
+
+public sealed class NotificationPreferencesViewModel
+{
+    public bool EmailNotificationsEnabled { get; set; }
+    public bool SmsNotificationsEnabled { get; set; }
 }
 
 public sealed class ChangePasswordViewModel

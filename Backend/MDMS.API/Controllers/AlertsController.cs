@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MDMS.API.Controllers;
 
 [Route("api/alerts")]
-public sealed class AlertsController(IReadService readService, IPhase3Service phase3Service) : ApiControllerBase(readService)
+public sealed class AlertsController(IReadService service, IHighConsumptionAlertService highConsumptionAlerts) : ApiControllerBase(service)
 {
     [HttpGet]
     [Authorize(Roles = MdmsRoles.All)]
@@ -24,20 +24,21 @@ public sealed class AlertsController(IReadService readService, IPhase3Service ph
         DateTimeOffset? to = null,
         string? sortBy = null,
         bool sortDescending = false,
+        AlertType? type = null,
         CancellationToken cancellationToken = default)
     {
         (page, pageSize) = NormalizePaging(page, pageSize);
         int? customerId = null;
         if (IsEndUser)
         {
-            customerId = CustomerScopeId;
-            if (customerId is null) return Forbid();
+            if (CustomerScopeId is not int customerScopeId) return Forbid();
+            customerId = customerScopeId;
             zoneId = null;
         }
         else if (IsZoneAdmin)
         {
-            zoneId = ZoneScopeId;
-            if (zoneId is null) return Forbid();
+            if (ZoneScopeId is not int zoneScopeId) return Forbid();
+            zoneId = zoneScopeId;
         }
         else if (!IsEnterpriseAdmin)
         {
@@ -47,48 +48,39 @@ public sealed class AlertsController(IReadService readService, IPhase3Service ph
         if (from.HasValue && to.HasValue && to < from)
             return BadRequest(new ProblemDetails { Title = "The date range is invalid." });
 
-        return Ok(await ReadService.GetAlertsAsync(page, pageSize, zoneId, status, cancellationToken,
-            severity, meterId, search, from, to, sortBy, sortDescending, customerId));
+        return Ok(await ReadService.GetAlertsAsync(
+            page, pageSize, zoneId, status, cancellationToken,
+            severity, meterId, search, from, to, sortBy, sortDescending, customerId, type));
     }
 
     [HttpPost("high-consumption/evaluate")]
     [Authorize(Roles = MdmsRoles.All)]
-    [ProducesResponseType(typeof(AlertResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(HighConsumptionEvaluationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> EvaluateHighConsumption(
-        [FromBody] EvaluateAlertRequest request,
+        [FromBody] EvaluateHighConsumptionRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.PeriodEnd <= request.PeriodStart)
-            return BadRequest(new ProblemDetails { Title = "The evaluation period is invalid." });
-
-        ServiceResult<AlertResponse> result;
+        int? customerScopeId = null;
+        int? zoneScopeId = null;
         if (IsEndUser)
         {
-            if (CustomerScopeId is not int customerId) return Forbid();
-            result = await phase3Service.EvaluateCustomerAlertAsync(customerId, request, cancellationToken);
+            customerScopeId = CustomerScopeId;
+            if (customerScopeId is null) return Forbid();
         }
         else if (IsZoneAdmin)
         {
-            if (ZoneScopeId is not int zoneId) return Forbid();
-            result = await phase3Service.EvaluateAlertAsync(zoneId, request, cancellationToken);
-        }
-        else if (IsEnterpriseAdmin)
-        {
-            var meter = await ReadService.GetMeterAsync(request.MeterId, cancellationToken);
-            if (meter is null) return NotFound();
-            result = await phase3Service.EvaluateAlertAsync(meter.ZoneId, request, cancellationToken);
-        }
-        else
-        {
-            return Forbid();
+            zoneScopeId = ZoneScopeId;
+            if (zoneScopeId is null) return Forbid();
         }
 
-        if (result.NotFound) return NotFound(new ProblemDetails { Title = result.Error });
+        var result = await highConsumptionAlerts.EvaluateAsync(request, customerScopeId, zoneScopeId, cancellationToken);
+        if (result.NotFound) return NotFound();
         if (result.Forbidden) return Forbid();
-        if (result.Value is not null) return Ok(result.Value);
-        return Ok(new { created = false, message = result.Error });
+        if (result.Value is null)
+            return BadRequest(new ProblemDetails { Title = result.Error ?? "The alert evaluation could not be completed." });
+        return Ok(result.Value);
     }
 }

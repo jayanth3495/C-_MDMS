@@ -1,0 +1,79 @@
+@model MDMS.Web.ViewModels.BillingGenerationViewModel
+
+@{
+    ViewData["Title"] = "Generate Bill";
+}
+
+<section class="page-header">
+    <div>
+        <h1>Generate Bill</h1>
+        <p>Calculate a bill from the meter's persisted opening and closing readings.</p>
+    </div>
+</section>
+
+<section class="mdms-card customer-import-card billing-generation-card">
+    <h2>Billing period</h2>
+    <p>The backend applies the configured fixed tariff and saves the calculated bill.</p>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <p class="import-summary" role="status">@Model.Message</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <p class="alert-state" role="alert">@Model.ErrorMessage</p>
+    }
+
+    @if (Model.GeneratedBill is { } generated)
+    {
+        <section class="generated-bill-summary" aria-labelledby="generated-bill-title">
+            <h2 id="generated-bill-title">Bill generated</h2>
+            <dl>
+                <div><dt>Bill Number</dt><dd>@generated.BillNumber</dd></div>
+                <div><dt>Meter Number</dt><dd>@generated.MeterNumber</dd></div>
+                <div><dt>Billing Period</dt><dd>@generated.PeriodStart.ToString("dd MMM yyyy") – @generated.PeriodEnd.ToString("dd MMM yyyy")</dd></div>
+                <div><dt>Opening Reading</dt><dd>@generated.OpeningReading.ToString("N2") kWh</dd></div>
+                <div><dt>Closing Reading</dt><dd>@generated.ClosingReading.ToString("N2") kWh</dd></div>
+                <div><dt>Consumption</dt><dd>@generated.ConsumptionKwh.ToString("N2") kWh</dd></div>
+                <div><dt>Tariff per kWh</dt><dd>₹@generated.TariffPerKwh.ToString("N4")</dd></div>
+                <div><dt>Total Bill Amount</dt><dd>₹@generated.Amount.ToString("N2")</dd></div>
+                <div><dt>Payment Status</dt><dd>@generated.Status</dd></div>
+                <div><dt>Generated Date</dt><dd>@generated.GeneratedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</dd></div>
+            </dl>
+            <a class="btn btn-secondary" href="/admin/billing/bills/@generated.Id">View Bill Details</a>
+        </section>
+    }
+
+    @if (Model.Meters.Count == 0)
+    {
+        <p>No meters are available in your authorized scope.</p>
+    }
+    else
+    {
+        <form id="billing-generation-form" method="post" action="/admin/billing/generate">
+            @Html.AntiForgeryToken()
+            <label for="meterId">Meter</label>
+            <select id="meterId" name="MeterId" required>
+                <option value="">Select a meter</option>
+                @foreach (var meter in Model.Meters)
+                {
+                    <option value="@meter.Id" selected="@(Model.MeterId == meter.Id)">
+                        @meter.SerialNumber — @meter.CustomerName (Meter #@meter.Id)
+                    </option>
+                }
+            </select>
+
+            <label for="periodStart">Period start</label>
+            <input id="periodStart" name="PeriodStart" type="date" value="@Model.PeriodStart.ToString("yyyy-MM-dd")" required />
+
+            <label for="periodEnd">Period end</label>
+            <input id="periodEnd" name="PeriodEnd" type="date" value="@Model.PeriodEnd.ToString("yyyy-MM-dd")" required />
+
+            <button id="generate-bill-button" class="btn btn-primary" type="submit">Generate Bill</button>
+        </form>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/js/billing-generation.js" asp-append-version="true"></script>
+}

@@ -7,25 +7,36 @@ namespace MDMS.API.Controllers;
 
 [Route("api/billing")]
 [Authorize(Roles = MdmsRoles.EnterpriseAdmin + "," + MdmsRoles.ZoneAdmin)]
-public sealed class BillingController(IReadService readService, IPhase3Service phase3Service) : ApiControllerBase(readService)
+public sealed class BillingController(
+    IReadService readService,
+    IBillingService billingService) : ApiControllerBase(readService)
 {
     [HttpPost("generate")]
-    [ProducesResponseType(typeof(BillResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(GeneratedBillResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Generate([FromBody] GenerateBillRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Generate(
+        [FromBody] GenerateBillRequest request,
+        CancellationToken cancellationToken)
     {
         var meter = await ReadService.GetMeterAsync(request.MeterId, cancellationToken);
         if (meter is null) return NotFound();
-        if (IsZoneAdmin && (ZoneScopeId is not int scopeId || meter.ZoneId != scopeId))
+        var zoneScopeId = IsZoneAdmin ? ZoneScopeId : null;
+        if (IsZoneAdmin && (zoneScopeId is null || meter.ZoneId != zoneScopeId))
             return Forbid();
         if (!IsZoneAdmin && !IsEnterpriseAdmin)
             return Forbid();
 
-        var result = await phase3Service.GenerateBillAsync(meter.ZoneId, request, cancellationToken);
-        if (result.NotFound) return NotFound(new ProblemDetails { Title = result.Error });
+        var result = await billingService.GenerateBillAsync(
+            request.MeterId,
+            request.PeriodStart,
+            request.PeriodEnd,
+            zoneScopeId,
+            cancellationToken);
+
+        if (result.NotFound) return NotFound();
         if (result.Conflict) return Conflict(new ProblemDetails { Title = result.Error });
         if (result.Forbidden) return Forbid();
         if (result.Value is null)

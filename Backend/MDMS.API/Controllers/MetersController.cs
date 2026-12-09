@@ -128,8 +128,8 @@ public sealed class MeterReadingsController(IReadService service) : ControllerBa
         fromUtc = null;
         toExclusiveUtc = null;
         if (from.HasValue && to.HasValue && to.Value < from.Value || from == DateOnly.MaxValue || to == DateOnly.MaxValue) return false;
-        if (from.HasValue) fromUtc = IndiaCalendar.ToUtcRange(from.Value, from.Value).StartUtc;
-        if (to.HasValue) toExclusiveUtc = IndiaCalendar.ToUtcRange(to.Value, to.Value).EndExclusiveUtc;
+        if (from.HasValue) fromUtc = MDMS.API.Services.IndiaCalendar.ToUtcRange(from.Value, from.Value).StartUtc;
+        if (to.HasValue) toExclusiveUtc = MDMS.API.Services.IndiaCalendar.ToUtcRange(to.Value, to.Value).EndExclusiveUtc;
         return true;
     }
 

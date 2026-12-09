@@ -2,10 +2,13 @@ using MDMS.Application;
 using MDMS.Domain;
 using MDMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace MDMS.Infrastructure.Services;
 
-internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepository
+internal sealed class EfReadRepository(
+    ApplicationDbContext db,
+    IOptions<HighConsumptionAlertOptions>? highConsumptionOptions = null) : IReadRepository
 {
     private static IQueryable<T> Window<T>(IQueryable<T> query, int page, int pageSize) =>
         query.Skip((page - 1) * pageSize).Take(pageSize);
@@ -109,9 +112,18 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
         var query = db.MeterReadings.AsNoTracking().AsQueryable();
         if (meterId.HasValue) query = query.Where(x => x.MeterId == meterId.Value);
         if (customerId.HasValue) query = query.Where(x => x.Meter!.CustomerId == customerId.Value);
-        if (fromUtc.HasValue) query = query.Where(x => x.ReadAt >= fromUtc.Value);
-        if (toExclusiveUtc.HasValue) query = query.Where(x => x.ReadAt < toExclusiveUtc.Value);
-        return PageAsync(query.OrderByDescending(x => x.ReadAt), page, pageSize,
+        if (fromUtc.HasValue)
+        {
+            var normalizedFromUtc = fromUtc.Value.ToUniversalTime();
+            query = query.Where(x => x.ReadAt >= normalizedFromUtc);
+        }
+        if (toExclusiveUtc.HasValue)
+        {
+            var normalizedToExclusiveUtc = toExclusiveUtc.Value.ToUniversalTime();
+            query = query.Where(x => x.ReadAt < normalizedToExclusiveUtc);
+        }
+        // Id tie-breaker keeps pagination stable when readings share a timestamp.
+        return PageAsync(query.OrderByDescending(x => x.ReadAt).ThenByDescending(x => x.Id), page, pageSize,
             x => new MeterReadingResponse(x.Id, x.MeterId, x.Meter!.SerialNumber, x.ReadAt, x.ConsumptionKwh, x.CumulativeKwh), ct);
     }
 
@@ -138,23 +150,40 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
             (_, false) => query.OrderBy(x => x.PeriodEnd), _ => query.OrderByDescending(x => x.PeriodEnd)
         };
         return PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
-            x => new BillResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.BillNumber, x.PeriodStart, x.PeriodEnd, x.IssuedAt, x.DueAt, x.ConsumptionKwh, x.Amount, x.Status), ct);
+            x => new BillResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.BillNumber, x.PeriodStart, x.PeriodEnd, x.IssuedAt, x.DueAt, x.ConsumptionKwh, x.Amount, x.Status)
+            {
+                MeterId = x.MeterId,
+                MeterNumber = x.Meter == null ? null : x.Meter.SerialNumber,
+                OpeningReading = x.OpeningReading,
+                ClosingReading = x.ClosingReading,
+                TariffPerKwh = x.TariffPerKwh,
+                GeneratedAt = x.IssuedAt
+            }, ct);
     }
 
     public Task<BillResponse?> GetBillAsync(int id, CancellationToken ct) =>
         db.Bills.AsNoTracking().Where(x => x.Id == id)
-            .Select(x => new BillResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.BillNumber, x.PeriodStart, x.PeriodEnd, x.IssuedAt, x.DueAt, x.ConsumptionKwh, x.Amount, x.Status))
+            .Select(x => new BillResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.BillNumber, x.PeriodStart, x.PeriodEnd, x.IssuedAt, x.DueAt, x.ConsumptionKwh, x.Amount, x.Status)
+            {
+                MeterId = x.MeterId,
+                MeterNumber = x.Meter == null ? null : x.Meter.SerialNumber,
+                OpeningReading = x.OpeningReading,
+                ClosingReading = x.ClosingReading,
+                TariffPerKwh = x.TariffPerKwh,
+                GeneratedAt = x.IssuedAt
+            })
             .SingleOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<BillDayResponse>> GetBillDaysAsync(int billId, CancellationToken ct) =>
         await db.BillDays.AsNoTracking().Where(x => x.BillId == billId).OrderBy(x => x.Date)
             .Select(x => new BillDayResponse(x.Date, x.ReadingKwh, x.ConsumptionKwh, x.Cost)).ToListAsync(ct);
 
-    public Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, AlertStatus? status, CancellationToken ct, AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, int? customerId = null)
+    public Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, AlertStatus? status, CancellationToken ct, AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, int? customerId = null, AlertType? type = null)
     {
         var query = db.Alerts.AsNoTracking().AsQueryable();
         if (zoneId.HasValue) query = query.Where(x => x.ZoneId == zoneId.Value || (x.Meter != null && x.Meter.ZoneId == zoneId.Value));
         if (customerId.HasValue) query = query.Where(x => x.Meter != null && x.Meter.CustomerId == customerId.Value);
+        if (type.HasValue) query = query.Where(x => x.Type == type.Value);
         if (status.HasValue) query = query.Where(x => x.Status == status.Value);
         if (severity.HasValue) query = query.Where(x => x.Severity == severity.Value);
         if (meterId.HasValue) query = query.Where(x => x.MeterId == meterId.Value);
@@ -170,10 +199,25 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
             ("severity", true) => query.OrderByDescending(x => x.Severity), ("severity", false) => query.OrderBy(x => x.Severity),
             ("status", true) => query.OrderByDescending(x => x.Status), ("status", false) => query.OrderBy(x => x.Status),
             ("title", true) => query.OrderByDescending(x => x.Title), ("title", false) => query.OrderBy(x => x.Title),
+            ("createdat", true) => query.OrderByDescending(x => x.CreatedAt), ("createdat", false) => query.OrderBy(x => x.CreatedAt),
+            ("consumptionkwh", true) => query.OrderByDescending(x => x.ConsumptionKwh), ("consumptionkwh", false) => query.OrderBy(x => x.ConsumptionKwh),
+            ("thresholdkwh", true) => query.OrderByDescending(x => x.ThresholdKwh), ("thresholdkwh", false) => query.OrderBy(x => x.ThresholdKwh),
+            ("meterserialnumber", true) => query.OrderByDescending(x => x.Meter!.SerialNumber), ("meterserialnumber", false) => query.OrderBy(x => x.Meter!.SerialNumber),
+            ("periodstart", true) => query.OrderByDescending(x => x.PeriodStart), ("periodstart", false) => query.OrderBy(x => x.PeriodStart),
+            ("periodend", true) => query.OrderByDescending(x => x.PeriodEnd), ("periodend", false) => query.OrderBy(x => x.PeriodEnd),
             (_, false) => query.OrderBy(x => x.CreatedAt), _ => query.OrderByDescending(x => x.CreatedAt)
         };
         return PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
-            x => new AlertResponse(x.Id, x.MeterId, x.Meter == null ? null : x.Meter.SerialNumber, x.Title, x.Description, x.Severity, x.Status, x.CreatedAt), ct);
+            x => new AlertResponse(x.Id, x.MeterId, x.Meter == null ? null : x.Meter.SerialNumber, x.Title, x.Description, x.Severity, x.Status, x.CreatedAt)
+            {
+                Type = x.Type,
+                CustomerId = x.Meter == null ? null : x.Meter.CustomerId,
+                ZoneId = x.Meter == null ? null : x.Meter.ZoneId,
+                ConsumptionKwh = x.ConsumptionKwh,
+                ThresholdKwh = x.ThresholdKwh,
+                PeriodStart = x.PeriodStart,
+                PeriodEnd = x.PeriodEnd
+            }, ct);
     }
 
     public Task<PageResponse<NotificationResponse>> GetNotificationsAsync(int page, int pageSize, int? customerId, int? zoneId, bool? isRead, CancellationToken ct, string? search = null, string? sortBy = null, bool sortDescending = true)
@@ -196,6 +240,80 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
         };
         return PageAsync(ordered.ThenBy(x => x.Id), page, pageSize,
             x => new NotificationResponse(x.Id, x.CustomerId, x.Title, x.Message, x.Type, x.CreatedAt, x.IsRead), ct);
+    }
+
+    public async Task<UnifiedNotificationsResponse> GetUnifiedNotificationsAsync(
+        int customerId,
+        int page,
+        int pageSize,
+        CancellationToken ct,
+        string? type = null,
+        bool? isRead = null,
+        string? search = null,
+        string? sortBy = null,
+        bool sortDescending = true)
+    {
+        var notifications = await db.Notifications
+            .AsNoTracking()
+            .Where(x => x.CustomerId == customerId)
+            .Select(x => new NotificationResponse(x.Id, x.CustomerId, x.Title, x.Message, x.Type, x.CreatedAt, x.IsRead))
+            .ToListAsync(ct);
+
+        var highConsumptionAlerts = await db.Alerts
+            .AsNoTracking()
+            .Where(x => x.Type == AlertType.HighConsumption && x.Meter != null && x.Meter.CustomerId == customerId)
+            .Select(x => new AlertResponse(
+                x.Id,
+                x.MeterId,
+                x.Meter == null ? null : x.Meter.SerialNumber,
+                x.Title,
+                x.Description,
+                x.Severity,
+                x.Status,
+                x.CreatedAt)
+            {
+                Type = x.Type,
+                CustomerId = x.Meter == null ? null : x.Meter.CustomerId,
+                ZoneId = x.Meter == null ? null : x.Meter.ZoneId,
+                ConsumptionKwh = x.ConsumptionKwh,
+                ThresholdKwh = x.ThresholdKwh,
+                PeriodStart = x.PeriodStart,
+                PeriodEnd = x.PeriodEnd
+            })
+            .ToListAsync(ct);
+
+        if (highConsumptionAlerts.Any(x => !x.ThresholdKwh.HasValue))
+        {
+            var zoneThresholds = await db.ZoneSettings
+                .AsNoTracking()
+                .ToDictionaryAsync(x => x.ZoneId, x => x.HighConsumptionThreshold, ct);
+            var configuredThreshold = highConsumptionOptions?.Value.HighConsumptionThresholdKwh ?? 0m;
+            var defaultThreshold = configuredThreshold > 0m
+                ? configuredThreshold
+                : 200m;
+
+            highConsumptionAlerts = highConsumptionAlerts
+                .Select(alert => alert.ThresholdKwh.HasValue
+                    ? alert
+                    : alert with
+                    {
+                        ThresholdKwh = alert.ZoneId.HasValue && zoneThresholds.TryGetValue(alert.ZoneId.Value, out var zoneThreshold) && zoneThreshold > 0m
+                            ? zoneThreshold
+                            : defaultThreshold
+                    })
+                .ToList();
+        }
+
+        return UnifiedNotificationBuilder.Build(
+            notifications,
+            highConsumptionAlerts,
+            page,
+            pageSize,
+            type,
+            isRead,
+            search,
+            sortBy,
+            sortDescending);
     }
 
     public Task<PageResponse<AuditLogResponse>> GetAuditLogsAsync(int page, int pageSize, string? entityType, CancellationToken ct, string? actor = null, string? action = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, string? search = null)
@@ -283,11 +401,37 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
             .Select(x => (decimal?)x.ConsumptionKwh).FirstOrDefaultAsync(ct) ?? 0m;
         var recentBills = await db.Bills.AsNoTracking().Where(x => x.CustomerId == customerId)
             .OrderByDescending(x => x.PeriodEnd).Take(5)
-            .Select(x => new BillResponse(x.Id, x.CustomerId, customer.FullName, x.BillNumber, x.PeriodStart, x.PeriodEnd, x.IssuedAt, x.DueAt, x.ConsumptionKwh, x.Amount, x.Status))
+            .Select(x => new BillResponse(x.Id, x.CustomerId, customer.FullName, x.BillNumber, x.PeriodStart, x.PeriodEnd, x.IssuedAt, x.DueAt, x.ConsumptionKwh, x.Amount, x.Status)
+            {
+                MeterId = x.MeterId,
+                MeterNumber = x.Meter == null ? null : x.Meter.SerialNumber,
+                OpeningReading = x.OpeningReading,
+                ClosingReading = x.ClosingReading,
+                TariffPerKwh = x.TariffPerKwh,
+                GeneratedAt = x.IssuedAt
+            })
             .ToListAsync(ct);
+        // Latest daily consumption: sum every meter's readings on the India calendar date
+        // of the customer's most recent reading, so multi-meter customers are totalled correctly.
+        var customerReadings = db.MeterReadings.AsNoTracking().Where(x => x.Meter!.CustomerId == customerId);
+        var latestReadAt = await customerReadings.MaxAsync(x => (DateTimeOffset?)x.ReadAt, ct);
+        DateOnly? latestReadingDate = null;
+        decimal? latestDailyConsumption = null;
+        if (latestReadAt is DateTimeOffset latest)
+        {
+            latestReadingDate = IndiaCalendar.ToLocalDate(latest);
+            var (dayStart, dayEnd) = IndiaCalendar.ToUtcRange(latestReadingDate.Value, latestReadingDate.Value);
+            latestDailyConsumption = await customerReadings
+                .Where(x => x.ReadAt >= dayStart && x.ReadAt < dayEnd)
+                .SumAsync(x => x.ConsumptionKwh, ct);
+        }
         return new CustomerDashboardResponse(customer.Id, customer.FullName,
             await db.Meters.CountAsync(x => x.CustomerId == customerId, ct), latestReading,
             await bills.CountAsync(ct), await bills.SumAsync(x => (decimal?)x.Amount, ct) ?? 0m,
-            await db.Notifications.CountAsync(x => x.CustomerId == customerId && !x.IsRead, ct), recentBills);
+            await db.Notifications.CountAsync(x => x.CustomerId == customerId && !x.IsRead, ct), recentBills)
+        {
+            LatestReadingDate = latestReadingDate,
+            LatestDailyConsumptionKwh = latestDailyConsumption
+        };
     }
 }

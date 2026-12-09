@@ -9,6 +9,18 @@
         "Paid",
         System.StringComparison.OrdinalIgnoreCase
     );
+    var isPayable = Model.CanPay;
+    var billsUrl = Model.IsAdminView ? "/admin/billing" : "/user/bills";
+
+    // Bill periods are stored as UTC calendar dates; format in UTC so the dates are not shifted.
+    var invariant = System.Globalization.CultureInfo.InvariantCulture;
+    string FormatPeriodDate(DateTimeOffset value) =>
+        value == DateTimeOffset.MinValue ? "Not recorded" : value.UtcDateTime.ToString("dd MMM yyyy", invariant);
+    string FormatReading(decimal? value) =>
+        value is decimal reading ? $"{reading.ToString("N2", invariant)} kWh" : "Not recorded";
+    var billingPeriod = Model.PeriodStart == DateTimeOffset.MinValue || Model.PeriodEnd == DateTimeOffset.MinValue
+        ? "Not recorded"
+        : $"{FormatPeriodDate(Model.PeriodStart)} – {FormatPeriodDate(Model.PeriodEnd)}";
 }
 
 <link rel="stylesheet"
@@ -19,7 +31,7 @@
 
     <header class="bill-page-header">
         <div class="bill-header-content">
-            <a href="/user/bills" class="bill-back-link">
+            <a href="@billsUrl" class="bill-back-link">
                 <span aria-hidden="true">←</span>
                 Back to Bills
             </a>
@@ -50,8 +62,8 @@
                 <h3>Unable to load bill details</h3>
                 <p>@Model.ErrorMessage</p>
 
-                <a href="/user/bills">
-                    Return to Bills & Payments
+                <a href="@billsUrl">
+                    Return to @(Model.IsAdminView ? "Billing Management" : "Bills & Payments")
                 </a>
             </div>
         </section>
@@ -84,6 +96,13 @@
                     <span class="bill-status-caption">
                         Payment Status
                     </span>
+
+                    @if (isPayable)
+                    {
+                        <button type="button" class="bill-pay-button" id="open-payment-modal">
+                            Pay Now
+                        </button>
+                    }
                 </div>
             </div>
         </section>
@@ -139,6 +158,16 @@
                     </div>
 
                     <div class="bill-detail-row">
+                        <span>Meter Number</span>
+                        <strong data-no-translate>@(Model.MeterNumber ?? "Not recorded")</strong>
+                    </div>
+
+                    <div class="bill-detail-row">
+                        <span>Billing Period</span>
+                        <strong>@billingPeriod</strong>
+                    </div>
+
+                    <div class="bill-detail-row">
                         <span>Payment Status</span>
                         <strong>@Model.Status</strong>
                     </div>
@@ -173,6 +202,23 @@
                     Total electricity consumed during the selected billing period.
                 </p>
             </div>
+
+            <div class="bill-detail-list">
+                <div class="bill-detail-row">
+                    <span>Opening Reading</span>
+                    <strong>@FormatReading(Model.OpeningReading)</strong>
+                </div>
+
+                <div class="bill-detail-row">
+                    <span>Closing Reading</span>
+                    <strong>@FormatReading(Model.ClosingReading)</strong>
+                </div>
+
+                <div class="bill-detail-row">
+                    <span>Tariff</span>
+                    <strong>@(Model.TariffPerKwh is decimal tariff ? $"₹{tariff.ToString("N2", invariant)} per kWh" : "Not recorded")</strong>
+                </div>
+            </div>
         </section>
 
         <section class="bill-total-card">
@@ -191,10 +237,102 @@
             </div>
         </section>
 
+        @if (!Model.IsAdminView)
+        {
+        <section class="bill-information-card bill-payment-history" aria-labelledby="payment-history-title">
+            <div class="bill-card-header">
+                <div class="bill-card-icon billing-icon" aria-hidden="true">↻</div>
+                <div>
+                    <h3 id="payment-history-title">Payment History</h3>
+                    <p>Recorded attempts for this bill</p>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Model.PaymentHistoryError))
+            {
+                <p class="payment-history-message" role="status">@Model.PaymentHistoryError</p>
+            }
+            else if (Model.PaymentHistory.Count == 0)
+            {
+                <p class="payment-history-message" id="payment-history-empty">No payment attempts yet.</p>
+            }
+            <div class="payment-history-table-wrap">
+                <table class="payment-history-table" id="payment-history-table" style="@(Model.PaymentHistory.Count == 0 ? "display:none" : null)">
+                    <thead>
+                        <tr><th>Reference</th><th>Amount</th><th>Method</th><th>Status</th><th>Date</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var payment in Model.PaymentHistory)
+                        {
+                            <tr>
+                                <td>@payment.ReferenceNumber</td>
+                                <td>₹@payment.Amount.ToString("N2")</td>
+                                <td>@(payment.Method == "NetBanking" ? "Net Banking" : payment.Method)</td>
+                                <td><span class="payment-history-status @(payment.Status.Equals("Succeeded", StringComparison.OrdinalIgnoreCase) ? "success" : "failure")">@payment.Status</span></td>
+                                <td>@payment.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        }
+
         <footer class="bill-page-footer">
-            <a href="/user/bills" class="bill-secondary-button">
+            <a href="@billsUrl" class="bill-secondary-button">
                 ← Back to Bills & Payments
             </a>
         </footer>
     }
 </div>
+
+@if (isPayable)
+{
+    <dialog class="payment-dialog" id="payment-dialog" aria-labelledby="payment-dialog-title">
+        <form id="mock-payment-form" action="/user/bills/@Model.Id/payments/mock" method="post">
+            @Html.AntiForgeryToken()
+            <div class="payment-dialog-header">
+                <div>
+                    <span class="payment-dialog-eyebrow">SECURE MOCK CHECKOUT</span>
+                    <h2 id="payment-dialog-title">Pay your bill</h2>
+                </div>
+                <button type="button" class="payment-dialog-close" id="close-payment-modal" aria-label="Close">×</button>
+            </div>
+
+            <div class="payment-order-summary">
+                <span>@Model.BillNumber</span>
+                <strong>₹@Model.Amount.ToString("N2")</strong>
+            </div>
+
+            <fieldset class="payment-method-options">
+                <legend>Choose a payment method</legend>
+                <label class="payment-method-option">
+                    <input type="radio" name="method" value="UPI" checked />
+                    <span class="payment-method-icon">U</span>
+                    <span><strong>UPI</strong><small>Simulated UPI payment</small></span>
+                </label>
+                <label class="payment-method-option">
+                    <input type="radio" name="method" value="Card" />
+                    <span class="payment-method-icon">▣</span>
+                    <span><strong>Card</strong><small>No card details required</small></span>
+                </label>
+                <label class="payment-method-option">
+                    <input type="radio" name="method" value="NetBanking" />
+                    <span class="payment-method-icon">⌂</span>
+                    <span><strong>Net Banking</strong><small>No banking credentials required</small></span>
+                </label>
+            </fieldset>
+
+            <p class="payment-mock-notice">This is a simulated payment. No money will be transferred and no payment credentials are collected.</p>
+            <div class="payment-result" id="payment-result" role="status" aria-live="polite" hidden></div>
+            <button type="submit" class="bill-pay-button payment-submit" id="submit-payment">Pay ₹@Model.Amount.ToString("N2")</button>
+        </form>
+    </dialog>
+}
+
+@section Scripts {
+    @if (isPayable)
+    {
+        <script src="~/js/user-bill-payment.js" asp-append-version="true"></script>
+    }
+}

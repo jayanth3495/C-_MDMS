@@ -62,9 +62,17 @@
         <article class="dashboard-stat-card stat-card-green">
             <div class="stat-icon stat-green">ϟ</div>
             <div class="stat-content">
-                <span>Latest Consumption</span>
-                <h2>@Model.LatestConsumptionKwh.ToString("N2") kWh</h2>
-                <small>Latest recorded reading</small>
+                <span>Latest Daily Consumption</span>
+                @if (Model.LatestDailyConsumptionKwh is decimal latestDaily && Model.LatestReadingDate is DateOnly latestDate)
+                {
+                    <h2>@latestDaily.ToString("N2") kWh</h2>
+                    <small data-no-translate>@latestDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) · @(Model.MeterCount == 1 ? "1 meter" : $"{Model.MeterCount} meters combined")</small>
+                }
+                else
+                {
+                    <h2>—</h2>
+                    <small>No meter readings recorded yet</small>
+                }
             </div>
         </article>
 
@@ -156,7 +164,8 @@
 
             </div>
 
-            @if (Model.ConsumptionBuckets.Count > 0)
+            @* Buckets are zero-filled by the API, so check for actual readings rather than bucket count. *@
+            @if (totalReadings > 0)
             {
                 <div class="dashboard-chart-container">
                     <canvas id="consumptionChart"></canvas>
@@ -167,6 +176,14 @@
                 <div class="dashboard-empty-state">
                     <h3>No consumption records available</h3>
                     <p>There are no recorded readings for the selected period.</p>
+                    @if (Model.LatestReadingDate is DateOnly lastReading)
+                    {
+                        <p>
+                            <span>Most recent reading:</span>
+                            <strong data-no-translate>@lastReading.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</strong>
+                            · <a href="/user/meters">View reading history</a>
+                        </p>
+                    }
                 </div>
             }
 

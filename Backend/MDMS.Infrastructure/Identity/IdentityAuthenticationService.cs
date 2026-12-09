@@ -27,15 +27,29 @@ public sealed class IdentityAuthenticationService(UserManager<ApplicationUser> u
         if (role is null || roles.Count != 1)
             return null;
 
-        if ((role == MdmsRoles.ZoneAdmin && user.ZoneId is null) ||
+        if ((role == MdmsRoles.ZoneAdmin && (user.ZoneId is null || user.CustomerId is not null)) ||
             (role == MdmsRoles.EndUser && user.CustomerId is null) ||
-            (role != MdmsRoles.ZoneAdmin && user.ZoneId is not null) ||
-            (role != MdmsRoles.EndUser && user.CustomerId is not null))
+            (role == MdmsRoles.EnterpriseAdmin && (user.ZoneId is not null || user.CustomerId is not null)))
             return null;
 
         if (user.ZoneId is int zoneId && !await db.Zones.AnyAsync(x => x.Id == zoneId && x.IsActive, cancellationToken)) return null;
-        if (user.CustomerId is int customerId && !await db.Customers.AnyAsync(x => x.Id == customerId && x.IsActive && x.Zone!.IsActive, cancellationToken)) return null;
+        if (user.CustomerId is int customerId && !await db.Customers.AnyAsync(
+                x => x.Id == customerId && x.IsActive && x.Zone!.IsActive && (user.ZoneId == null || x.ZoneId == user.ZoneId),
+                cancellationToken))
+            return null;
 
-        return new AuthenticatedUser(user.Id, user.FullName, user.Email ?? request.Email.Trim(), role, user.ZoneId, user.CustomerId);
+        var claims = await users.GetClaimsAsync(user);
+        var mustChangePassword = claims.Any(c =>
+            string.Equals(c.Type, MdmsUserClaims.MustChangePassword, StringComparison.Ordinal) &&
+            string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase));
+
+        return new AuthenticatedUser(
+            user.Id,
+            user.FullName,
+            user.Email ?? request.Email.Trim(),
+            role,
+            user.ZoneId,
+            user.CustomerId,
+            mustChangePassword);
     }
 }

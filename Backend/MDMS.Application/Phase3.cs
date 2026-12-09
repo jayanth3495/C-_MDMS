@@ -3,19 +3,13 @@ using MDMS.Domain;
 
 namespace MDMS.Application;
 
-/// <summary>Request to generate a fixed-tariff bill.</summary>
-public sealed record GenerateBillRequest(
-    [Range(1, int.MaxValue)] int MeterId,
-    DateTimeOffset PeriodStart,
-    DateTimeOffset PeriodEnd);
+// Bill generation uses GenerateBillRequest/IBillingService (Billing.cs), served by POST /api/billing/generate.
+// Payment results use the shared PaymentResponse (Payments.cs) so both payment paths return one shape.
 
-/// <summary>Request to attempt a mock payment.</summary>
+/// <summary>Request to attempt a zone-admin mock payment.</summary>
 public sealed record MockPaymentRequest(
-    [Required, StringLength(30)] string Method,
+    PaymentMethod Method,
     [Range(0, 1)] int SimulateSuccess);
-
-/// <summary>A saved payment attempt.</summary>
-public sealed record PaymentResponse(int Id, int BillId, string ReferenceNumber, decimal Amount, string Method, PaymentStatus Status, DateTimeOffset AttemptedAt);
 
 /// <summary>Request to evaluate one meter for a high-consumption alert.</summary>
 public sealed record EvaluateAlertRequest(
@@ -40,7 +34,6 @@ public sealed record Phase3ZoneDashboardResponse(
 
 public interface IPhase3Service
 {
-    Task<ServiceResult<BillResponse>> GenerateBillAsync(int zoneId, GenerateBillRequest request, CancellationToken ct);
     Task<IReadOnlyList<BillResponse>> GetZoneBillsAsync(int zoneId, CancellationToken ct);
     Task<ServiceResult<PaymentResponse>> MockPaymentAsync(int zoneId, int billId, MockPaymentRequest request, CancellationToken ct);
     Task<IReadOnlyList<PaymentResponse>> GetPaymentHistoryAsync(int zoneId, int billId, CancellationToken ct);
