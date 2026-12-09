@@ -25,6 +25,34 @@ public sealed class NotificationsController(IReadService service, IManagementSer
         return Ok(await ReadService.GetNotificationsAsync(page, pageSize, customerId, zoneId, isRead, cancellationToken, search, sortBy, sortDescending));
     }
 
+    /// <summary>Lists unified notifications and high-consumption alerts for the authenticated End User.</summary>
+    [HttpGet("unified")]
+    [Authorize(Roles = MdmsRoles.EndUser)]
+    [ProducesResponseType(typeof(UnifiedNotificationsResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<UnifiedNotificationsResponse>> GetUnified(
+        int page = 1,
+        int pageSize = 25,
+        string? type = null,
+        bool? isRead = null,
+        string? search = null,
+        string? sortBy = null,
+        bool sortDescending = true,
+        CancellationToken cancellationToken = default)
+    {
+        (page, pageSize) = NormalizePaging(page, pageSize);
+        if (CustomerScopeId is not int scopeCustomerId) return Forbid();
+        return Ok(await ReadService.GetUnifiedNotificationsAsync(
+            scopeCustomerId,
+            page,
+            pageSize,
+            cancellationToken,
+            type,
+            isRead,
+            search,
+            sortBy,
+            sortDescending));
+    }
+
     [HttpPatch("{id:int}/read")]
     [Authorize(Roles = MdmsRoles.All)]
     public async Task<IActionResult> SetReadState(int id, NotificationReadRequest request, CancellationToken cancellationToken)

@@ -1,4 +1,5 @@
 using MDMS.Infrastructure;
+using MDMS.Application;
 using MDMS.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -17,6 +18,11 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.AddDebug();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddOptions<BillingOptions>()
+    .Bind(builder.Configuration.GetSection(BillingOptions.SectionName))
+    .Validate(options => options.TariffPerKwh is > 0 and <= 99999999.9999m,
+        "Billing:TariffPerKwh must be positive and fit the configured numeric precision.")
+    .ValidateOnStart();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<CustomerImportStagingStore>();
 builder.Services.AddSingleton<MeterImportStagingStore>();
@@ -121,6 +127,8 @@ if (app.Configuration.GetValue<bool>("Database:SeedOnStartup"))
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     await db.Database.MigrateAsync();
     await DatabaseSeeder.SeedAsync(db);
+    if (app.Environment.IsDevelopment())
+        await DatabaseSeeder.SeedHistoricalPaymentTransactionsAsync(db);
     await IdentitySeeder.SeedAsync(app.Services, app.Configuration, app.Environment.IsDevelopment());
 }
 
@@ -128,7 +136,13 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
+    app.MapOpenApi("/swagger/{documentName}/swagger.json").AllowAnonymous();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "MDMS API v1");
+        options.RoutePrefix = "swagger";
+    });
 }
 
 app.UseHttpsRedirection();
@@ -136,6 +150,23 @@ if (corsOrigins.Length > 0) app.UseCors();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true &&
+        string.Equals(context.User.FindFirst("must_change_password")?.Value, "true", StringComparison.OrdinalIgnoreCase) &&
+        !context.Request.Path.Equals("/api/auth/change-password", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new Microsoft.AspNetCore.Mvc.ProblemDetails
+        {
+            Title = "Password change is required on first login.",
+            Status = StatusCodes.Status403Forbidden
+        });
+        return;
+    }
+
+    await next();
+});
 
 app.MapControllers();
 
