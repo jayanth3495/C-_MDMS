@@ -1,0 +1,51 @@
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Bulk Meter Commands";
+    var meters = ViewBag.Meters as JsonElement?;
+    var request = ViewBag.Request as JsonElement?;
+}
+<section class="page-header"><div><h1>Bulk Meter Commands</h1><p>Select meters and submit an asynchronous Ping or Latest Reading command.</p></div></section>
+@if (TempData["CommandMessage"] is string message) { <p class="import-summary" role="status" data-no-translate>@message</p> }
+<section class="mdms-card">
+    <h2>Select meters</h2>
+    <form method="get" class="report-filter-bar"><label>Search<input type="search" name="search" value="@Context.Request.Query["search"]" /></label><button class="btn btn-primary" type="submit">Search</button></form>
+    <form method="post" action="/zone/commands" id="bulkCommandForm">
+        @Html.AntiForgeryToken()
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>Select</th><th>Meter</th><th>Customer</th><th>Status</th></tr></thead><tbody>
+        @if (meters is JsonElement meterData && meterData.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+        {
+            var search = Context.Request.Query["search"].ToString();
+            foreach (var meter in items.EnumerateArray())
+            {
+                var serial = meter.GetProperty("serialNumber").GetString() ?? "";
+                var customer = meter.TryGetProperty("customerName", out var customerName) ? customerName.GetString() ?? "" : "";
+                if (!string.IsNullOrWhiteSpace(search) && !serial.Contains(search, StringComparison.OrdinalIgnoreCase) && !customer.Contains(search, StringComparison.OrdinalIgnoreCase)) { continue; }
+                <tr><td><input type="checkbox" name="meterIds" value="@meter.GetProperty("id").GetInt32()" /></td><td>@serial</td><td>@customer</td><td><span class="status-badge">@meter.GetProperty("status").GetString()</span></td></tr>
+            }
+        }
+        </tbody></table></div>
+        <fieldset><legend>Command type</legend>
+            <label><input type="radio" name="commandType" value="PingMeter" checked /> Ping Meter</label>
+            <label><input type="radio" name="commandType" value="RequestLatestReading" /> Request Latest Reading</label>
+        </fieldset>
+        <button class="btn btn-primary" type="submit" onclick="return confirm('Submit commands for the selected meters?');">Submit bulk request</button>
+    </form>
+</section>
+<section class="mdms-card">
+    <h2>Command request status</h2>
+    @if (request is JsonElement requestData && requestData.ValueKind == JsonValueKind.Object)
+    {
+        <p><strong>Request ID:</strong> <code>@requestData.GetProperty("id").GetGuid()</code></p>
+        <a class="btn btn-outline-primary" href="/zone/commands?requestId=@requestData.GetProperty("id").GetGuid()">Refresh status</a>
+        if (requestData.TryGetProperty("commands", out var commands) && commands.ValueKind == JsonValueKind.Array)
+        {
+            <div class="table-responsive"><table class="data-table"><thead><tr><th>Meter</th><th>Status</th><th>Result</th><th>Attempts</th></tr></thead><tbody>
+            @foreach (var command in commands.EnumerateArray())
+            {
+                <tr><td>@command.GetProperty("meterSerialNumber").GetString()</td><td><span class="status-badge">@command.GetProperty("status").GetString()</span></td><td>@(command.TryGetProperty("result", out var resultText) ? resultText.GetString() : "")</td><td>@command.GetProperty("attemptCount").GetInt32()</td></tr>
+            }
+            </tbody></table></div>
+        }
+    }
+    else { <div class="empty-state"><h2>No request selected</h2><p>Submit a request to view individual meter statuses.</p></div> }
+</section>

@@ -27,6 +27,9 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
     public DbSet<EnterpriseSetting> EnterpriseSettings => Set<EnterpriseSetting>();
     public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
     public DbSet<ImportRow> ImportRows => Set<ImportRow>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<BulkCommandRequest> BulkCommandRequests => Set<BulkCommandRequest>();
+    public DbSet<BulkMeterCommand> BulkMeterCommands => Set<BulkMeterCommand>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

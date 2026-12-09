@@ -28,7 +28,8 @@ public sealed class DashboardsController(IReadService service) : ApiControllerBa
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ZoneDashboardResponse>> GetZone(int? zoneId, CancellationToken cancellationToken)
     {
-        var id = zoneId ?? ZoneScopeId ?? 0;
+        var id = ZoneScopeId ?? 0;
+        if (zoneId.HasValue && zoneId.Value != id) return Forbid();
         var result = await ReadService.GetZoneDashboardAsync(id, cancellationToken);
         return result is null ? NotFound() : Ok(result);
     }
@@ -54,6 +55,7 @@ public sealed class DashboardsController(IReadService service) : ApiControllerBa
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ZoneDashboardResponse>> GetZoneAdmin(int zoneId, CancellationToken cancellationToken)
     {
+        if (ZoneScopeId != zoneId) return Forbid();
         var result = await ReadService.GetZoneDashboardAsync(zoneId, cancellationToken);
         return result is null ? NotFound() : Ok(result);
     }

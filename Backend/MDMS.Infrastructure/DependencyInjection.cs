@@ -33,6 +33,8 @@ public static class DependencyInjection
         services.AddScoped<IAccountWorkflowService, AccountWorkflowService>();
         services.AddScoped<IManagementService, ManagementService>();
         services.AddScoped<IReportingService, ReportingService>();
+        services.AddScoped<IPhase3Service, Phase3Service>();
+        services.AddSingleton<IMeterCommandPublisher, RabbitMeterCommandPublisher>();
 
         return services;
     }
