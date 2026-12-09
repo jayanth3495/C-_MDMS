@@ -342,6 +342,15 @@
     padding: 5px 0 2px;
 }
 
+.bill-consumption-card .bill-detail-list {
+    margin-top: 14px;
+    border-top: 1px solid #edf1f5;
+}
+
+body.dark .bill-consumption-card .bill-detail-list {
+    border-top-color: #2b4058;
+}
+
 .bill-consumption-highlight {
     display: flex;
     align-items: baseline;
@@ -675,5 +684,296 @@ body.dark .bill-error-card p {
 
 body.dark .bill-error-card a {
     color: #8bc9f5;
+}
+
+/* =========================================
+   MOCK PAYMENT AND HISTORY
+========================================= */
+
+.bill-pay-button {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 42px;
+    padding: 10px 20px;
+    color: #fff;
+    background: #14845d;
+    border: 1px solid #14845d;
+    border-radius: 9px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.bill-pay-button:hover:not(:disabled) {
+    color: #fff;
+    background: #0f6d4c;
+    transform: translateY(-1px);
+}
+
+.bill-pay-button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.bill-payment-history {
+    margin-top: 22px;
+    padding: 24px;
+}
+
+.payment-history-message {
+    margin: 18px 0 0;
+    color: #718096;
+    font-size: 13px;
+}
+
+.payment-history-table-wrap {
+    overflow-x: auto;
+    margin-top: 16px;
+}
+
+.payment-history-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    text-align: left;
+}
+
+.payment-history-table th,
+.payment-history-table td {
+    padding: 12px 10px;
+    border-bottom: 1px solid #e6edf4;
+    white-space: nowrap;
+}
+
+.payment-history-table th {
+    color: #718096;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.payment-history-status {
+    display: inline-flex;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.payment-history-status.success {
+    color: #14734f;
+    background: #e5f6ed;
+}
+
+.payment-history-status.failure {
+    color: #a34343;
+    background: #fdecec;
+}
+
+.historical-demo-label {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 3px 7px;
+    color: #625122;
+    background: #fff4cf;
+    border-radius: 12px;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.payment-dialog {
+    width: min(500px, calc(100% - 32px));
+    max-width: 500px;
+    padding: 0;
+    color: #172b45;
+    background: #fff;
+    border: 0;
+    border-radius: 18px;
+    box-shadow: 0 24px 80px rgba(15, 35, 60, 0.3);
+}
+
+.payment-dialog::backdrop {
+    background: rgba(13, 30, 50, 0.58);
+    backdrop-filter: blur(3px);
+}
+
+.payment-dialog form {
+    padding: 27px;
+}
+
+.payment-dialog-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.payment-dialog-eyebrow {
+    color: #14845d;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+}
+
+.payment-dialog-header h2 {
+    margin: 5px 0 0;
+    color: #172b45;
+    font-size: 24px;
+}
+
+.payment-dialog-close {
+    width: 36px;
+    height: 36px;
+    color: #65758a;
+    background: #f1f5f9;
+    border: 0;
+    border-radius: 50%;
+    font-size: 24px;
+    cursor: pointer;
+}
+
+.payment-order-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 22px 0;
+    padding: 16px;
+    background: #f4f8fb;
+    border: 1px solid #e3ebf3;
+    border-radius: 11px;
+}
+
+.payment-order-summary span {
+    color: #66778b;
+    font-size: 13px;
+}
+
+.payment-order-summary strong {
+    color: #173b5b;
+    font-size: 20px;
+}
+
+.payment-method-options {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.payment-method-options legend {
+    margin-bottom: 10px;
+    color: #344b63;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.payment-method-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid #dce5ee;
+    border-radius: 11px;
+    cursor: pointer;
+}
+
+.payment-method-option:has(input:checked) {
+    background: #f1faf6;
+    border-color: #14845d;
+    box-shadow: 0 0 0 1px #14845d;
+}
+
+.payment-method-option input {
+    accent-color: #14845d;
+}
+
+.payment-method-icon {
+    display: grid;
+    width: 35px;
+    height: 35px;
+    place-items: center;
+    color: #176344;
+    background: #e4f5ec;
+    border-radius: 9px;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+.payment-method-option strong,
+.payment-method-option small {
+    display: block;
+}
+
+.payment-method-option strong {
+    color: #263e56;
+    font-size: 13px;
+}
+
+.payment-method-option small {
+    margin-top: 3px;
+    color: #78889a;
+    font-size: 11px;
+}
+
+.payment-mock-notice {
+    margin: 16px 0;
+    padding: 11px 12px;
+    color: #566b7e;
+    background: #f5f8fb;
+    border-radius: 9px;
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.payment-result {
+    margin: 12px 0;
+    padding: 11px 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.payment-result.success {
+    color: #126543;
+    background: #e7f7ee;
+}
+
+.payment-result.failure {
+    color: #963c3c;
+    background: #fff0f0;
+}
+
+.payment-submit {
+    width: 100%;
+    min-height: 48px;
+}
+
+body.dark .bill-payment-history .payment-history-message,
+body.dark .bill-payment-history .bill-card-header p {
+    color: #a7b6c8;
+}
+
+body.dark .payment-history-table th,
+body.dark .payment-history-table td {
+    border-bottom-color: #2b4058;
+}
+
+body.dark .payment-history-table th {
+    color: #a7b6c8;
+}
+
+body.dark .historical-demo-label {
+    color: #ffe9a3;
+    background: #514620;
+}
+
+@media (max-width: 600px) {
+    .bill-payment-history { padding: 18px; }
+    .payment-dialog form { padding: 21px; }
 }
 

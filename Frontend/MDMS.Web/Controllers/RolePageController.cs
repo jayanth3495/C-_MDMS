@@ -46,7 +46,9 @@ public async Task<IActionResult> Dashboard(
         period = "week";
     }
 
-    var today = DateOnly.FromDateTime(DateTime.UtcNow);
+    // Use the India calendar date (UTC+05:30) so the requested range matches the
+    // API's consumption report boundaries, including between 18:30 and 24:00 UTC.
+    var today = DateOnly.FromDateTime(DateTime.UtcNow.AddMinutes(330));
 
     var startDate = period switch
     {
@@ -186,6 +188,24 @@ public async Task<IActionResult> Dashboard(
     model.UnreadNotificationCount =
         ReadInt(dashboard, "unreadNotificationCount");
 
+    // Latest day's consumption summed across all of the customer's meters (null when no readings exist).
+    if (TryReadProperty(dashboard, "latestDailyConsumptionKwh", out var latestDaily) &&
+        latestDaily.ValueKind == JsonValueKind.Number &&
+        latestDaily.TryGetDecimal(out var latestDailyValue))
+    {
+        model.LatestDailyConsumptionKwh = latestDailyValue;
+    }
+
+    if (DateOnly.TryParseExact(
+            ReadString(dashboard, "latestReadingDate"),
+            "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None,
+            out var latestReadingDate))
+    {
+        model.LatestReadingDate = latestReadingDate;
+    }
+
     // 2. Map recent bills.
     if (TryReadProperty(dashboard, "recentBills", out var bills) &&
         bills.ValueKind == JsonValueKind.Array)
@@ -318,6 +338,18 @@ public async Task<IActionResult> Dashboard(
                 out var parsed) ? parsed : 0m;
         }
 
+        static decimal? ReadBillNullableDecimal(JsonElement element, string propertyName) =>
+            TryReadBillProperty(element, propertyName, out var value) &&
+            value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number)
+                ? number
+                : null;
+
+        static string? ReadBillNullableString(JsonElement element, string propertyName) =>
+            TryReadBillProperty(element, propertyName, out var value) &&
+            value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
+                ? value.GetString()
+                : null;
+
         static DateTimeOffset ReadBillDate(JsonElement element, string propertyName)
         {
             if (!TryReadBillProperty(element, propertyName, out var value) ||
@@ -342,13 +374,71 @@ public async Task<IActionResult> Dashboard(
             DueAt = ReadBillDate(json, "dueAt"),
             ConsumptionKwh = ReadBillDecimal(json, "consumptionKwh"),
             Amount = ReadBillDecimal(json, "amount"),
-            Status = ReadBillString(json, "status")
+            Status = ReadBillString(json, "status"),
+            MeterNumber = ReadBillNullableString(json, "meterNumber"),
+            OpeningReading = ReadBillNullableDecimal(json, "openingReading"),
+            ClosingReading = ReadBillNullableDecimal(json, "closingReading"),
+            TariffPerKwh = ReadBillNullableDecimal(json, "tariffPerKwh")
         };
+
+        var paymentHistory = await api.GetAsync($"/api/bills/{model.Id}/payments", ct);
+        if (paymentHistory is { ValueKind: JsonValueKind.Array } history)
+        {
+            model.PaymentHistory = history.EnumerateArray()
+                .Where(item => item.ValueKind == JsonValueKind.Object)
+                .Select(item => new PaymentHistoryItemViewModel
+                {
+                    ReferenceNumber = ReadBillString(item, "referenceNumber"),
+                    Amount = ReadBillDecimal(item, "amount"),
+                    Method = ReadBillString(item, "method"),
+                    Status = ReadBillString(item, "status"),
+                    CreatedAt = ReadBillDate(item, "createdAt")
+                })
+                .ToList();
+        }
+        else
+        {
+            model.PaymentHistoryError = "Payment history could not be loaded. Please refresh to try again.";
+        }
 
         if (model.Id == 0)
             model.ErrorMessage = "The requested bill could not be found.";
 
         return View("~/Views/User/BillDetails.cshtml", model);
+    }
+
+    [HttpPost("/user/bills/{id:int}/payments/mock"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> MakeMockPayment(
+        int id,
+        [FromForm] string? method,
+        CancellationToken ct)
+    {
+        if (method is not ("UPI" or "Card" or "NetBanking"))
+            return BadRequest(new { message = "Select a valid payment method." });
+
+        var request = JsonSerializer.SerializeToElement(new { method });
+        var result = await api.WriteJsonAsync(
+            HttpMethod.Post,
+            $"/api/bills/{id}/payments/mock",
+            request,
+            ct);
+
+        var message = result.StatusCode switch
+        {
+            409 => "This bill has already been paid.",
+            404 => "This bill could not be found.",
+            400 => result.Error ?? "The payment request was rejected.",
+            _ when !result.Succeeded => result.Error ?? "The payment could not be processed. Please try again.",
+            _ => null
+        };
+
+        return StatusCode(result.StatusCode, new
+        {
+            succeeded = result.Succeeded,
+            statusCode = result.StatusCode,
+            message,
+            body = result.Body
+        });
     }
     [Route("/user/meters")]
     public Task<IActionResult> MeterData(int page = 1, int pageSize = 25, string? search = null, string? status = null,
@@ -356,10 +446,164 @@ public async Task<IActionResult> Dashboard(
         Page("Meter Data", "Usage readings and trends",
             ApiPageQuery.Build("/api/meters", page, pageSize, ("search", search), ("status", status), ("sortBy", sortBy), ("sortDescending", sortDescending)), "end-user", ct);
     [Route("/user/alerts")]
-    public Task<IActionResult> Alerts(int page = 1, int pageSize = 25, string? search = null, bool? isRead = null,
-        string? sortBy = null, bool sortDescending = true, CancellationToken ct = default) =>
-        Page("Alerts & Notifications", "Customer notifications",
-            ApiPageQuery.Build("/api/notifications", page, pageSize, ("search", search), ("isRead", isRead), ("sortBy", sortBy), ("sortDescending", sortDescending)), "end-user", ct);
+    public async Task<IActionResult> Alerts(
+        int page = 1,
+        int pageSize = 25,
+        string? type = null,
+        bool? isRead = null,
+        string? search = null,
+        string? sortBy = null,
+        bool sortDescending = true,
+        CancellationToken ct = default)
+    {
+        var normalizedType = string.IsNullOrWhiteSpace(type) ? null : type.Trim();
+        var normalizedSearch = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        var normalizedSortBy = sortBy?.Trim().ToLowerInvariant() switch
+        {
+            "type" or "category" => "type",
+            "title" => "title",
+            "isread" or "read" or "status" => "isRead",
+            _ => "createdAt"
+        };
+
+        var unifiedPath = ApiPageQuery.Build(
+            "/api/notifications/unified",
+            page,
+            pageSize,
+            ("type", normalizedType),
+            ("isRead", isRead),
+            ("search", normalizedSearch),
+            ("sortBy", normalizedSortBy),
+            ("sortDescending", sortDescending));
+
+        var data = await api.GetAsync(unifiedPath, ct);
+        ViewData["Role"] = "end-user";
+        ViewData["Title"] = "Alerts & Notifications";
+
+        var model = new UserAlertsViewModel
+        {
+            ApiPath = unifiedPath,
+            SelectedType = normalizedType,
+            SelectedIsRead = isRead,
+            Search = normalizedSearch,
+            SortBy = normalizedSortBy,
+            SortDescending = sortDescending
+        };
+
+        if (data is not { ValueKind: JsonValueKind.Object } json)
+        {
+            model.ErrorMessage = "The Backend API is unavailable or returned no data.";
+            return View("~/Views/User/Alerts.cshtml", model);
+        }
+
+        static bool TryReadProp(JsonElement element, string name, out JsonElement value)
+        {
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in element.EnumerateObject())
+                {
+                    if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        value = prop.Value;
+                        return true;
+                    }
+                }
+            }
+            value = default;
+            return false;
+        }
+
+        static string ReadString(JsonElement element, string name) =>
+            TryReadProp(element, name, out var v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString() ?? string.Empty
+                : string.Empty;
+
+        static string? ReadNullableString(JsonElement element, string name) =>
+            TryReadProp(element, name, out var v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString()
+                : null;
+
+        static int ReadInt(JsonElement element, string name, int fallback = 0) =>
+            TryReadProp(element, name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n)
+                ? n
+                : fallback;
+
+        static bool ReadBool(JsonElement element, string name) =>
+            TryReadProp(element, name, out var v) && v.ValueKind == JsonValueKind.True;
+
+        static decimal? ReadNullableDecimal(JsonElement element, string name)
+        {
+            if (!TryReadProp(element, name, out var v))
+                return null;
+            if (v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var d))
+                return d;
+            if (v.ValueKind == JsonValueKind.String &&
+                decimal.TryParse(v.GetString(), System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+                return parsed;
+            return null;
+        }
+
+        static DateTimeOffset ReadDateTimeOffset(JsonElement element, string name) =>
+            TryReadProp(element, name, out var v) && v.ValueKind == JsonValueKind.String &&
+            DateTimeOffset.TryParse(v.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var dto)
+                ? dto
+                : DateTimeOffset.MinValue;
+
+        static DateOnly? ReadNullableDateOnly(JsonElement element, string name)
+        {
+            if (!TryReadProp(element, name, out var v) || v.ValueKind != JsonValueKind.String)
+                return null;
+            var raw = v.GetString();
+            if (DateOnly.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var d))
+                return d;
+            if (DateTimeOffset.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var dto))
+                return DateOnly.FromDateTime(dto.UtcDateTime);
+            return null;
+        }
+
+        model.Page = ReadInt(json, "page", Math.Max(1, page));
+        model.PageSize = ReadInt(json, "pageSize", Math.Clamp(pageSize, 1, 100));
+        model.TotalFilteredCount = ReadInt(json, "totalCount", 0);
+
+        if (TryReadProp(json, "summary", out var summary) && summary.ValueKind == JsonValueKind.Object)
+        {
+            model.TotalNotificationsCount = ReadInt(summary, "totalCount");
+            model.HighConsumptionAlertCount = ReadInt(summary, "highConsumptionAlertCount");
+            model.UnreadCount = ReadInt(summary, "unreadCount");
+        }
+
+        if (TryReadProp(json, "items", out var items) && items.ValueKind == JsonValueKind.Array)
+        {
+            model.Items = items.EnumerateArray()
+                .Where(item => item.ValueKind == JsonValueKind.Object)
+                .Select(item => new UnifiedAlertNotificationItemViewModel
+                {
+                    ItemKey = ReadString(item, "itemKey"),
+                    SourceType = ReadString(item, "sourceType"),
+                    SourceId = ReadInt(item, "sourceId"),
+                    Category = ReadString(item, "category"),
+                    Title = ReadString(item, "title"),
+                    Message = ReadString(item, "message"),
+                    CreatedAt = ReadDateTimeOffset(item, "createdAt"),
+                    IsRead = ReadBool(item, "isRead"),
+                    CanMarkAsRead = ReadBool(item, "canMarkAsRead"),
+                    MeterNumber = ReadNullableString(item, "meterNumber"),
+                    ConsumptionKwh = ReadNullableDecimal(item, "consumptionKwh"),
+                    ThresholdKwh = ReadNullableDecimal(item, "thresholdKwh"),
+                    PeriodStart = ReadNullableDateOnly(item, "periodStart"),
+                    PeriodEnd = ReadNullableDateOnly(item, "periodEnd"),
+                    AlertStatus = ReadNullableString(item, "alertStatus"),
+                    AlertSeverity = ReadNullableString(item, "alertSeverity")
+                })
+                .ToList();
+        }
+
+        return View("~/Views/User/Alerts.cshtml", model);
+    }
     [Route("/user/profile")]
     public async Task<IActionResult> Profile(CancellationToken ct)
     {
@@ -371,7 +615,13 @@ public async Task<IActionResult> Dashboard(
     [HttpPost("/user/profile"), ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateProfile(ProfileSettingsViewModel model, CancellationToken ct)
     {
-        if (!ModelState.IsValid) { ViewData["Role"] = "end-user"; return View("ProfileSettings", model); }
+        if (!ModelState.IsValid)
+        {
+            model.Email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? string.Empty;
+            model.ErrorMessage = "Profile changes were not saved. Correct the highlighted fields and try again.";
+            ViewData["Role"] = "end-user";
+            return View("ProfileSettings", model);
+        }
         if (!await api.PutStatusAsync("/api/settings/profile", new { model.FullName, model.Phone, model.Address }, ct))
             model.ErrorMessage = "Profile changes could not be saved.";
         else model.Message = "Profile updated.";

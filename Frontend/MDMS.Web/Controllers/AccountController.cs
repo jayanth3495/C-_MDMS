@@ -39,9 +39,13 @@ public sealed class AccountController(MdmsApiClient api) : Controller
         };
         if (result.User.ZoneId is int zoneId) claims.Add(new Claim("zone_id", zoneId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         if (result.User.CustomerId is int customerId) claims.Add(new Claim("customer_id", customerId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (result.User.MustChangePassword) claims.Add(new Claim("must_change_password", "true"));
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)),
             new AuthenticationProperties { IsPersistent = model.RememberMe, ExpiresUtc = result.ExpiresAt });
+
+        if (result.User.MustChangePassword)
+            return RedirectToAction(nameof(ChangePassword));
 
         if (Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl!);
         return result.User.Role switch
@@ -109,8 +113,30 @@ public sealed class AccountController(MdmsApiClient api) : Controller
         }
         return RedirectToAction(nameof(PasswordUpdated));
     }
+    [Authorize, HttpGet("/change-password")]
+    public IActionResult ChangePassword() => View(new ChangePasswordViewModel());
+
+    [Authorize, HttpPost("/change-password"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return View(model);
+        if (model.NewPassword != model.ConfirmPassword)
+        {
+            ModelState.AddModelError(nameof(model.ConfirmPassword), "The passwords do not match.");
+            return View(model);
+        }
+        if (!await api.PostStatusAsync("/api/auth/change-password", new { model.CurrentPassword, model.NewPassword }, ct))
+        {
+            ModelState.AddModelError(string.Empty, "The current password is incorrect or the new password does not meet policy.");
+            return View(model);
+        }
+        HttpContext.Session.Clear();
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToAction(nameof(PasswordUpdated));
+    }
+
     [AllowAnonymous, HttpGet("/password-updated")] public IActionResult PasswordUpdated() => View();
 
     public sealed record SignInApiResponse(string AccessToken, DateTimeOffset ExpiresAt, SignInUser User);
-    public sealed record SignInUser(int Id, string FullName, string Role, int? ZoneId, int? CustomerId, string Email);
+    public sealed record SignInUser(int Id, string FullName, string Role, int? ZoneId, int? CustomerId, string Email, bool MustChangePassword = false);
 }

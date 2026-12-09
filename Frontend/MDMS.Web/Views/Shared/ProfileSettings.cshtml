@@ -51,8 +51,9 @@
 
             <label asp-for="Phone">
                 Phone number
-                <input asp-for="Phone" autocomplete="tel" />
+                <input asp-for="Phone" type="tel" autocomplete="tel" maxlength="20" pattern="\+?[0-9 \(\)\-]{7,20}" title="Digits, spaces, hyphens or brackets, optionally starting with +" />
             </label>
+            <span asp-validation-for="Phone" class="text-danger"></span>
 
             <label asp-for="Address">
                 Address

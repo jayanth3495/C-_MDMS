@@ -1,3 +1,4 @@
+
 using MDMS.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -27,7 +28,11 @@ internal sealed class ZoneAdminConfiguration : IEntityTypeConfiguration<ZoneAdmi
         b.Property(x => x.Email).HasMaxLength(254).IsRequired();
         b.Property(x => x.EmployeeNumber).HasMaxLength(30).IsRequired();
         b.HasIndex(x => x.Email).IsUnique();
-        b.HasOne(x => x.Zone).WithMany(x => x.Admins).HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne(x => x.Zone)
+            .WithMany(x => x.Admins)
+            .HasForeignKey(x => x.ZoneId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -43,7 +48,11 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         b.Property(x => x.Address).HasMaxLength(300).IsRequired();
         b.HasIndex(x => x.CustomerNumber).IsUnique();
         b.HasIndex(x => x.Email).IsUnique();
-        b.HasOne(x => x.Zone).WithMany(x => x.Customers).HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne(x => x.Zone)
+            .WithMany(x => x.Customers)
+            .HasForeignKey(x => x.ZoneId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -56,8 +65,16 @@ internal sealed class MeterConfiguration : IEntityTypeConfiguration<Meter>
         b.Property(x => x.MeterType).HasMaxLength(40).IsRequired();
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
         b.HasIndex(x => x.SerialNumber).IsUnique();
-        b.HasOne(x => x.Customer).WithMany(x => x.Meters).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne(x => x.Zone).WithMany().HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne(x => x.Customer)
+            .WithMany(x => x.Meters)
+            .HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne(x => x.Zone)
+            .WithMany()
+            .HasForeignKey(x => x.ZoneId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -69,7 +86,11 @@ internal sealed class MeterReadingConfiguration : IEntityTypeConfiguration<Meter
         b.Property(x => x.ConsumptionKwh).HasPrecision(12, 2);
         b.Property(x => x.CumulativeKwh).HasPrecision(14, 2);
         b.HasIndex(x => new { x.MeterId, x.ReadAt }).IsUnique();
-        b.HasOne(x => x.Meter).WithMany(x => x.Readings).HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Cascade);
+
+        b.HasOne(x => x.Meter)
+            .WithMany(x => x.Readings)
+            .HasForeignKey(x => x.MeterId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -81,9 +102,66 @@ internal sealed class BillConfiguration : IEntityTypeConfiguration<Bill>
         b.Property(x => x.BillNumber).HasMaxLength(40).IsRequired();
         b.Property(x => x.ConsumptionKwh).HasPrecision(12, 2);
         b.Property(x => x.Amount).HasPrecision(12, 2);
+        b.Property(x => x.OpeningReading).HasPrecision(14, 2);
+        b.Property(x => x.ClosingReading).HasPrecision(14, 2);
+        b.Property(x => x.TariffPerKwh).HasPrecision(12, 4);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
         b.HasIndex(x => x.BillNumber).IsUnique();
-        b.HasOne(x => x.Customer).WithMany(x => x.Bills).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.MeterId, x.PeriodStart, x.PeriodEnd }).IsUnique();
+
+        b.HasOne(x => x.Customer)
+            .WithMany(x => x.Bills)
+            .HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne(x => x.Meter)
+            .WithMany(x => x.Bills)
+            .HasForeignKey(x => x.MeterId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+// Phase 3 - Payment Transaction Configuration
+internal sealed class PaymentTransactionConfiguration
+    : IEntityTypeConfiguration<PaymentTransaction>
+{
+    public void Configure(EntityTypeBuilder<PaymentTransaction> b)
+    {
+        b.HasKey(x => x.Id);
+
+        b.Property(x => x.ReferenceNumber)
+            .HasMaxLength(60)
+            .IsRequired();
+
+        b.Property(x => x.Amount)
+            .HasPrecision(12, 2);
+
+        b.Property(x => x.Method)
+            .HasConversion<string>()
+            .HasMaxLength(20);
+
+        b.Property(x => x.Status)
+            .HasConversion<string>()
+            .HasMaxLength(20);
+
+        b.Property(x => x.CreatedAt)
+            .IsRequired();
+
+        b.HasIndex(x => x.ReferenceNumber)
+            .IsUnique();
+
+        // Only one successful payment is allowed per bill.
+        // Failed attempts can be recorded multiple times.
+        b.HasIndex(x => x.BillId)
+            .HasFilter("\"Status\" = 'Succeeded'")
+            .IsUnique();
+
+        b.HasIndex(x => x.CreatedAt);
+
+        b.HasOne(x => x.Bill)
+            .WithMany(x => x.PaymentTransactions)
+            .HasForeignKey(x => x.BillId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -92,11 +170,25 @@ internal sealed class AlertConfiguration : IEntityTypeConfiguration<Alert>
     public void Configure(EntityTypeBuilder<Alert> b)
     {
         b.HasKey(x => x.Id);
+        b.Property(x => x.Type).HasConversion<string>().HasMaxLength(30).HasDefaultValue(AlertType.General);
+        b.Property(x => x.ConsumptionKwh).HasPrecision(12, 2);
+        b.Property(x => x.ThresholdKwh).HasPrecision(12, 2);
         b.Property(x => x.Title).HasMaxLength(160).IsRequired();
         b.Property(x => x.Description).HasMaxLength(1000).IsRequired();
         b.Property(x => x.Severity).HasConversion<string>().HasMaxLength(20);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
-        b.HasOne(x => x.Meter).WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.SetNull);
+
+        b.HasIndex(x => new { x.MeterId, x.PeriodStart, x.PeriodEnd })
+            .HasDatabaseName("IX_Alerts_HighConsumption_Meter_Period")
+            .IsUnique()
+            .HasFilter("\"Type\" = 'HighConsumption' AND \"MeterId\" IS NOT NULL AND \"PeriodStart\" IS NOT NULL AND \"PeriodEnd\" IS NOT NULL");
+
+        b.HasIndex(x => x.MeterId).HasDatabaseName("IX_Alerts_MeterId");
+
+        b.HasOne(x => x.Meter)
+            .WithMany()
+            .HasForeignKey(x => x.MeterId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }
 
@@ -108,7 +200,11 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         b.Property(x => x.Title).HasMaxLength(160).IsRequired();
         b.Property(x => x.Message).HasMaxLength(1000).IsRequired();
         b.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
-        b.HasOne(x => x.Customer).WithMany(x => x.Notifications).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
+
+        b.HasOne(x => x.Customer)
+            .WithMany(x => x.Notifications)
+            .HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -146,7 +242,11 @@ internal sealed class PreferenceConfiguration : IEntityTypeConfiguration<Custome
         b.Property(x => x.Key).HasMaxLength(100).IsRequired();
         b.Property(x => x.Value).HasMaxLength(500).IsRequired();
         b.HasIndex(x => new { x.CustomerId, x.Key }).IsUnique();
-        b.HasOne(x => x.Customer).WithMany(x => x.Preferences).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
+
+        b.HasOne(x => x.Customer)
+            .WithMany(x => x.Preferences)
+            .HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -159,7 +259,11 @@ internal sealed class BillDayConfiguration : IEntityTypeConfiguration<BillDay>
         b.Property(x => x.ConsumptionKwh).HasPrecision(12, 2);
         b.Property(x => x.Cost).HasPrecision(12, 2);
         b.HasIndex(x => new { x.BillId, x.Date }).IsUnique();
-        b.HasOne(x => x.Bill).WithMany(x => x.BillDays).HasForeignKey(x => x.BillId).OnDelete(DeleteBehavior.Cascade);
+
+        b.HasOne(x => x.Bill)
+            .WithMany(x => x.BillDays)
+            .HasForeignKey(x => x.BillId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -171,7 +275,11 @@ internal sealed class ZoneSettingConfiguration : IEntityTypeConfiguration<ZoneSe
         b.Property(x => x.HighConsumptionThreshold).HasPrecision(12, 2);
         b.Property(x => x.LowConsumptionThreshold).HasPrecision(12, 2);
         b.HasIndex(x => x.ZoneId).IsUnique();
-        b.HasOne(x => x.Zone).WithOne().HasForeignKey<ZoneSetting>(x => x.ZoneId).OnDelete(DeleteBehavior.Cascade);
+
+        b.HasOne(x => x.Zone)
+            .WithOne()
+            .HasForeignKey<ZoneSetting>(x => x.ZoneId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -194,7 +302,11 @@ internal sealed class ImportJobConfiguration : IEntityTypeConfiguration<ImportJo
         b.Property(x => x.Actor).HasMaxLength(160).IsRequired();
         b.Property(x => x.FileName).HasMaxLength(255).IsRequired();
         b.HasIndex(x => new { x.ZoneId, x.CreatedAt });
-        b.HasOne(x => x.Zone).WithMany().HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne(x => x.Zone)
+            .WithMany()
+            .HasForeignKey(x => x.ZoneId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -206,8 +318,20 @@ internal sealed class ImportRowConfiguration : IEntityTypeConfiguration<ImportRo
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
         b.Property(x => x.ErrorMessage).HasMaxLength(1000);
         b.HasIndex(x => new { x.ImportJobId, x.RowNumber }).IsUnique();
-        b.HasOne(x => x.ImportJob).WithMany(x => x.Rows).HasForeignKey(x => x.ImportJobId).OnDelete(DeleteBehavior.Cascade);
-        b.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.SetNull);
-        b.HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.SetNull);
+
+        b.HasOne(x => x.ImportJob)
+            .WithMany(x => x.Rows)
+            .HasForeignKey(x => x.ImportJobId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        b.HasOne<Customer>()
+            .WithMany()
+            .HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        b.HasOne<Meter>()
+            .WithMany()
+            .HasForeignKey(x => x.MeterId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

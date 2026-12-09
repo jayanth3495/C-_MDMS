@@ -10,6 +10,11 @@ public static class MdmsRoles
     public const string All = EnterpriseAdmin + "," + ZoneAdmin + "," + EndUser;
 }
 
+public static class MdmsUserClaims
+{
+    public const string MustChangePassword = "must_change_password";
+}
+
 public sealed class ApplicationUser : IdentityUser<int>
 {
     public required string FullName { get; set; }

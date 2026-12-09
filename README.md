@@ -119,6 +119,11 @@ dotnet tool restore
 dotnet tool run dotnet-ef database update --project Backend/MDMS.Infrastructure/MDMS.Infrastructure.csproj --startup-project Backend/MDMS.API/MDMS.API.csproj
 ```
 
+Billing uses the fixed `Billing:TariffPerKwh` application setting (default `8.25`
+INR/kWh). The API validates that the tariff is positive and fits the bill's
+configured decimal precision. Authorized Enterprise Admins and Zone Admins can
+generate a bill with `POST /api/billing/generate`; End Users cannot generate bills.
+
 Run the API and MVC application in separate terminals:
 
 ```powershell

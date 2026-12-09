@@ -39,7 +39,15 @@ public sealed record ProvisionedCustomer(CustomerResponse Customer, int UserId);
 public sealed record ProvisionedZoneAdmin(int ZoneAdminId, int UserId, string FullName, string Email, string EmployeeNumber, int ZoneId);
 public sealed record UserUpdateRequest([Required, StringLength(160, MinimumLength = 2)] string FullName);
 public sealed record ProfileWriteRequest([Required, StringLength(160, MinimumLength = 2)] string FullName,
-    [StringLength(30)] string? Phone, [StringLength(300)] string? Address);
+    [StringLength(30), RegularExpression(ProfileValidation.PhonePattern, ErrorMessage = ProfileValidation.PhoneMessage)] string? Phone,
+    [StringLength(300)] string? Address);
+/// <summary>Shared profile input rules for the API and the web front end.</summary>
+public static class ProfileValidation
+{
+    /// <summary>Optional leading +, then 7–20 digits, spaces, hyphens or parentheses.</summary>
+    public const string PhonePattern = @"^\+?[0-9 ()\-]{7,20}$";
+    public const string PhoneMessage = "Enter a valid phone number (digits, spaces, hyphens or brackets, optionally starting with +).";
+}
 public sealed record NotificationPreferencesWriteRequest(bool EmailNotificationsEnabled, bool SmsNotificationsEnabled);
 public sealed record ZoneSettingsWriteRequest([Range(typeof(decimal), "0", "999999")] decimal HighConsumptionThreshold,
     [Range(typeof(decimal), "0", "999999")] decimal LowConsumptionThreshold,

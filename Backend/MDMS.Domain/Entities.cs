@@ -1,11 +1,27 @@
+
 namespace MDMS.Domain;
 
 public enum MeterStatus { Active, Inactive, Faulty }
 public enum BillStatus { Paid, Pending, Unpaid, Overdue }
 public enum AlertSeverity { Low, Medium, High, Critical }
 public enum AlertStatus { Open, Acknowledged, Resolved }
+public enum AlertType { General, HighConsumption }
 public enum NotificationType { Bill, Alert, System }
 public enum ImportRowStatus { Invalid, Imported, Failed }
+
+// Phase 3 - Dummy Payment Management
+public enum PaymentMethod
+{
+    UPI,
+    Card,
+    NetBanking
+}
+
+public enum PaymentStatus
+{
+    Succeeded,
+    Failed
+}
 
 public sealed class Zone
 {
@@ -60,6 +76,7 @@ public sealed class Meter
     public Customer? Customer { get; set; }
     public Zone? Zone { get; set; }
     public ICollection<MeterReading> Readings { get; set; } = [];
+    public ICollection<Bill> Bills { get; set; } = [];
 }
 
 public sealed class MeterReading
@@ -76,6 +93,7 @@ public sealed class Bill
 {
     public int Id { get; set; }
     public int CustomerId { get; set; }
+    public int? MeterId { get; set; }
     public required string BillNumber { get; set; }
     public DateTimeOffset PeriodStart { get; set; }
     public DateTimeOffset PeriodEnd { get; set; }
@@ -83,9 +101,35 @@ public sealed class Bill
     public DateTimeOffset DueAt { get; set; }
     public decimal ConsumptionKwh { get; set; }
     public decimal Amount { get; set; }
+    public decimal? OpeningReading { get; set; }
+    public decimal? ClosingReading { get; set; }
+    public decimal? TariffPerKwh { get; set; }
     public BillStatus Status { get; set; }
     public Customer? Customer { get; set; }
+    public Meter? Meter { get; set; }
     public ICollection<BillDay> BillDays { get; set; } = [];
+
+    // Phase 3 - Payment transactions for this bill
+    public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = [];
+}
+
+public sealed class PaymentTransaction
+{
+    public int Id { get; set; }
+
+    public int BillId { get; set; }
+
+    public required string ReferenceNumber { get; set; }
+
+    public decimal Amount { get; set; }
+
+    public PaymentMethod Method { get; set; }
+
+    public PaymentStatus Status { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public Bill? Bill { get; set; }
 }
 
 public sealed class BillDay
@@ -103,6 +147,11 @@ public sealed class Alert
 {
     public int Id { get; set; }
     public int? MeterId { get; set; }
+    public AlertType Type { get; set; } = AlertType.General;
+    public decimal? ConsumptionKwh { get; set; }
+    public decimal? ThresholdKwh { get; set; }
+    public DateOnly? PeriodStart { get; set; }
+    public DateOnly? PeriodEnd { get; set; }
     public required string Title { get; set; }
     public required string Description { get; set; }
     public AlertSeverity Severity { get; set; }

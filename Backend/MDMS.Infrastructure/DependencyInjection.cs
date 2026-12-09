@@ -26,13 +26,25 @@ public static class DependencyInjection
 
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
+
         services.AddScoped<IReadRepository, EfReadRepository>();
         services.AddScoped<IReadService, MDMS.Application.ReadService>();
         services.AddScoped<IAuthenticationService, IdentityAuthenticationService>();
         services.AddScoped<IEmailService, SmtpEmailService>();
         services.AddScoped<IAccountWorkflowService, AccountWorkflowService>();
+        services.AddScoped<ICustomerAccountProvisioningService, CustomerAccountProvisioningService>();
         services.AddScoped<IManagementService, ManagementService>();
         services.AddScoped<IReportingService, ReportingService>();
+        services.AddScoped<IBillingService, BillingService>();
+        services.AddOptions<HighConsumptionAlertOptions>()
+            .BindConfiguration(HighConsumptionAlertOptions.SectionName)
+            .Validate(options => options.HighConsumptionThresholdKwh is > 0 and <= 9999999999.99m,
+                "Alerts:HighConsumptionThresholdKwh must be positive and fit the configured numeric precision.")
+            .ValidateOnStart();
+        services.AddScoped<IHighConsumptionAlertService, HighConsumptionAlertService>();
+
+        // Phase 3 - Dummy Payment Management
+        services.AddScoped<IPaymentService, MockPaymentService>();
 
         return services;
     }
