@@ -64,7 +64,26 @@ public sealed class AccountWorkflowService(
     {
         var user = await users.FindByIdAsync(userId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (user is null || !user.IsActive) return false;
-        return (await users.ChangePasswordAsync(user, currentPassword, newPassword)).Succeeded;
+
+        var claims = await users.GetClaimsAsync(user);
+        var mustChangeClaims = claims
+            .Where(c => string.Equals(c.Type, MdmsUserClaims.MustChangePassword, StringComparison.Ordinal))
+            .ToList();
+        if (mustChangeClaims.Count > 0 && string.Equals(currentPassword, newPassword, StringComparison.Ordinal))
+            return false;
+
+        var result = await users.ChangePasswordAsync(user, currentPassword, newPassword);
+        if (!result.Succeeded)
+            return false;
+
+        if (mustChangeClaims.Count > 0)
+        {
+            var removed = await users.RemoveClaimsAsync(user, mustChangeClaims);
+            if (!removed.Succeeded)
+                return false;
+        }
+
+        return true;
     }
 
     private async Task SendWorkflowEmail(string recipient, string subject, string link, CancellationToken cancellationToken)

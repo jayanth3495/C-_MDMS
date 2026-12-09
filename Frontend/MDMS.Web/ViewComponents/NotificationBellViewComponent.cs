@@ -22,7 +22,9 @@ public sealed class NotificationBellViewComponent(MdmsApiClient api) : ViewCompo
             {
                 items.Add(new NotificationBellItem(
                     row.TryGetProperty("id", out var id) && id.TryGetInt32(out var idValue) ? idValue : 0,
-                    ReadString(row, "title"), ReadString(row, "message"), ReadString(row, "createdAt")));
+                    ReadString(row, "title"),
+                    StripDemoNotificationPrefix(ReadString(row, "message")),
+                    ReadString(row, "createdAt")));
             }
         }
         return View(new NotificationBellViewModel(unreadCount, items,
@@ -31,4 +33,13 @@ public sealed class NotificationBellViewComponent(MdmsApiClient api) : ViewCompo
 
     private static string ReadString(JsonElement source, string property) =>
         source.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+
+    private static string StripDemoNotificationPrefix(string message)
+    {
+        const string prefix = "Demo notification:";
+        var trimmed = message.TrimStart();
+        return trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? trimmed[prefix.Length..].TrimStart()
+            : message;
+    }
 }

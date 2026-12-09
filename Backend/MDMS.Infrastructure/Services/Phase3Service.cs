@@ -2,64 +2,11 @@ using MDMS.Application;
 using MDMS.Domain;
 using MDMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using System.Globalization;
 
 namespace MDMS.Infrastructure.Services;
 
-public sealed class Phase3Service(ApplicationDbContext db, IConfiguration configuration, IMeterCommandPublisher publisher) : IPhase3Service
+public sealed class Phase3Service(ApplicationDbContext db, IMeterCommandPublisher publisher) : IPhase3Service
 {
-    public async Task<ServiceResult<BillResponse>> GenerateBillAsync(int zoneId, GenerateBillRequest request, CancellationToken ct)
-    {
-        if (request.PeriodEnd <= request.PeriodStart)
-            return new ServiceResult<BillResponse>(null, "Billing period end must be after period start.");
-        var meter = await db.Meters.AsNoTracking()
-            .Include(x => x.Customer)
-            .SingleOrDefaultAsync(x => x.Id == request.MeterId, ct);
-        if (meter is null) return new ServiceResult<BillResponse>(null, "Meter not found.", NotFound: true);
-        if (meter.ZoneId != zoneId) return new ServiceResult<BillResponse>(null, "The meter belongs to another zone.", Forbidden: true);
-
-        var duplicate = await db.Bills.AsNoTracking().AnyAsync(x =>
-            x.MeterId == request.MeterId && x.PeriodStart == request.PeriodStart && x.PeriodEnd == request.PeriodEnd, ct);
-        if (duplicate) return new ServiceResult<BillResponse>(null, "A bill already exists for this meter and billing period.", Conflict: true);
-
-        var opening = await db.MeterReadings.AsNoTracking()
-            .Where(x => x.MeterId == meter.Id && x.ReadAt >= request.PeriodStart)
-            .OrderBy(x => x.ReadAt).FirstOrDefaultAsync(ct);
-        if (opening is null)
-            return new ServiceResult<BillResponse>(null, "No opening reading is available for the billing period.");
-        var closing = await db.MeterReadings.AsNoTracking()
-            .Where(x => x.MeterId == meter.Id && x.ReadAt > opening.ReadAt && x.ReadAt <= request.PeriodEnd)
-            .OrderByDescending(x => x.ReadAt).FirstOrDefaultAsync(ct);
-        if (closing is null)
-            return new ServiceResult<BillResponse>(null, "No closing reading is available for the billing period.");
-
-        decimal consumption;
-        try { consumption = Phase3Calculations.CalculateConsumption(opening.CumulativeKwh, closing.CumulativeKwh); }
-        catch (ArgumentException exception) { return new ServiceResult<BillResponse>(null, exception.Message); }
-        var tariff = await db.Settings.AsNoTracking().Where(x => x.Key == "billing.ratePerKwh")
-            .Select(x => x.Value).SingleOrDefaultAsync(ct);
-        if (!decimal.TryParse(tariff ?? configuration["Billing:FixedTariffPerKWh"], NumberStyles.Any, CultureInfo.InvariantCulture, out var rate) || rate < 0)
-            return new ServiceResult<BillResponse>(null, "A valid fixed tariff is not configured.");
-        decimal amount;
-        try { amount = Phase3Calculations.CalculateFixedTariffAmount(consumption, rate); }
-        catch (ArgumentException exception) { return new ServiceResult<BillResponse>(null, exception.Message); }
-
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var bill = new Bill
-        {
-            CustomerId = meter.CustomerId, MeterId = meter.Id,
-            BillNumber = $"BILL-{meter.SerialNumber}-{request.PeriodEnd:yyyyMMdd}-{Guid.NewGuid():N}".ToUpperInvariant()[..40],
-            PeriodStart = request.PeriodStart, PeriodEnd = request.PeriodEnd,
-            IssuedAt = DateTimeOffset.UtcNow, DueAt = request.PeriodEnd.AddDays(15),
-            ConsumptionKwh = consumption, Amount = amount, Status = BillStatus.Unpaid
-        };
-        db.Bills.Add(bill);
-        try { await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); }
-        catch (DbUpdateException) { await transaction.RollbackAsync(ct); return new ServiceResult<BillResponse>(null, "A bill already exists for this meter and billing period.", Conflict: true); }
-        return new ServiceResult<BillResponse>(new BillResponse(bill.Id, bill.CustomerId, meter.Customer?.FullName ?? "", bill.BillNumber, bill.PeriodStart, bill.PeriodEnd, bill.IssuedAt, bill.DueAt, bill.ConsumptionKwh, bill.Amount, bill.Status));
-    }
-
     public async Task<IReadOnlyList<BillResponse>> GetZoneBillsAsync(int zoneId, CancellationToken ct) =>
         await db.Bills.AsNoTracking().Where(x => x.Customer!.ZoneId == zoneId)
             .OrderByDescending(x => x.IssuedAt)
@@ -79,20 +26,20 @@ public sealed class Phase3Service(ApplicationDbContext db, IConfiguration config
         {
             BillId = bill.Id, ReferenceNumber = $"MOCK-{Guid.NewGuid():N}".ToUpperInvariant(),
             Amount = bill.Amount, Method = request.Method, Status = success ? PaymentStatus.Succeeded : PaymentStatus.Failed,
-            AttemptedAt = DateTimeOffset.UtcNow
+            CreatedAt = DateTimeOffset.UtcNow
         };
         db.PaymentTransactions.Add(payment);
         if (success) bill.Status = BillStatus.Paid;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return new ServiceResult<PaymentResponse>(new PaymentResponse(payment.Id, payment.BillId, payment.ReferenceNumber, payment.Amount, payment.Method, payment.Status, payment.AttemptedAt));
+        return new ServiceResult<PaymentResponse>(new PaymentResponse(payment.Id, payment.BillId, payment.ReferenceNumber, payment.Amount, payment.Method, payment.Status, payment.CreatedAt));
     }
 
     public async Task<IReadOnlyList<PaymentResponse>> GetPaymentHistoryAsync(int zoneId, int billId, CancellationToken ct) =>
         await db.PaymentTransactions.AsNoTracking()
             .Where(x => x.BillId == billId && x.Bill!.Customer!.ZoneId == zoneId)
-            .OrderByDescending(x => x.AttemptedAt)
-            .Select(x => new PaymentResponse(x.Id, x.BillId, x.ReferenceNumber, x.Amount, x.Method, x.Status, x.AttemptedAt))
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new PaymentResponse(x.Id, x.BillId, x.ReferenceNumber, x.Amount, x.Method, x.Status, x.CreatedAt))
             .ToListAsync(ct);
 
     public async Task<ServiceResult<AlertResponse>> EvaluateAlertAsync(int zoneId, EvaluateAlertRequest request, CancellationToken ct)
@@ -116,7 +63,7 @@ public sealed class Phase3Service(ApplicationDbContext db, IConfiguration config
 
         var alert = new Alert
         {
-            MeterId = meter.Id, ZoneId = zoneId, ConsumptionKwh = consumption, ThresholdKwh = threshold,
+            MeterId = meter.Id, ZoneId = zoneId, Type = AlertType.HighConsumption, ConsumptionKwh = consumption, ThresholdKwh = threshold,
             EvaluationStart = request.PeriodStart, EvaluationEnd = request.PeriodEnd,
             Title = "High consumption detected", Description = $"{meter.SerialNumber} consumed {consumption:N2} kWh, exceeding the threshold of {threshold:N2} kWh.",
             Severity = AlertSeverity.High, Status = AlertStatus.Open, CreatedAt = DateTimeOffset.UtcNow

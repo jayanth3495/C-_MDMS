@@ -451,6 +451,9 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .mdms-table tbody tr { transition: background var(--mdms-transition); }
 .mdms-table tbody tr:hover { background: color-mix(in srgb, var(--mdms-blue) 5%, var(--mdms-card)); }
 .mdms-table tbody tr:last-child td { border-bottom: 0; }
+.bill-history-table-card .table-scroll { overscroll-behavior-inline: contain; scrollbar-gutter: stable; }
+.bill-history-table-card .mdms-table { min-width: 1180px; }
+.bill-history-table-card .mdms-table th, .bill-history-table-card .mdms-table td { white-space: nowrap; }
 .sort-button { width: 100%; border: 0; background: transparent; color: inherit; padding: 0; text-align: left; font-size: inherit; font-weight: inherit; letter-spacing: inherit; text-transform: inherit; }
 .sort-button:hover { color: var(--mdms-blue); }
 .table-pagination { align-items: center; border-top: 1px solid var(--mdms-border); color: var(--mdms-muted); font-size: 13px; }
@@ -903,3 +906,191 @@ body.dark .leaflet-tile { filter: brightness(.77) saturate(.76); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* End User unified Alerts & Notifications */
+.unified-alerts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+.unified-alerts-filter-form {
+  display: flex;
+  flex: 1 1 520px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.unified-alerts-filter-form .table-search-label {
+  flex: 1 1 240px;
+  max-width: 380px;
+}
+.unified-alerts-filter-form .table-filter-label {
+  flex: 0 1 165px;
+  min-width: 145px;
+}
+.unified-filter-submit,
+.unified-mark-all-form {
+  flex: 0 0 auto;
+}
+.unified-alerts-card .table-scroll {
+  overscroll-behavior-inline: contain;
+  scrollbar-gutter: stable;
+}
+.unified-alerts-table {
+  width: 100%;
+  min-width: 720px;
+}
+.unified-alerts-table td.unified-type-cell {
+  width: 145px;
+  white-space: nowrap;
+}
+.unified-alerts-table td.unified-title-cell {
+  min-width: 180px;
+  max-width: 260px;
+  white-space: normal;
+}
+.unified-alerts-table td.unified-message-cell {
+  min-width: 260px;
+  max-width: none;
+  white-space: normal;
+  line-height: 1.5;
+}
+.unified-alerts-table td.unified-created-cell {
+  width: 185px;
+  white-space: nowrap;
+}
+.unified-alerts-table td.unified-status-cell {
+  width: 175px;
+  white-space: nowrap;
+}
+.unified-status-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.unified-inline-mark-read-form {
+  display: inline-flex;
+  margin: 0;
+}
+.unified-inline-mark-read {
+  min-height: 28px;
+  padding: 4px 9px;
+  font-size: 11px;
+}
+.unified-sort-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+  color: inherit;
+}
+.unified-sort-link:hover {
+  color: var(--mdms-blue);
+  text-decoration: none;
+}
+.unified-row-high-consumption {
+  background: color-mix(in srgb, #d9480f 4%, var(--mdms-card));
+}
+.unified-row-high-consumption td:first-child {
+  box-shadow: inset 3px 0 0 #d9480f;
+}
+.unified-row-unread td.unified-title-cell strong {
+  color: var(--mdms-blue-dark);
+}
+.badge-type-high-consumption {
+  background: #fde9e7;
+  color: #a52319;
+}
+.badge-type-bill {
+  background: #e3f2fd;
+  color: #10558e;
+}
+.badge-type-system {
+  background: #eef2f6;
+  color: #364759;
+}
+.badge-type-alert {
+  background: #fff2d6;
+  color: #845100;
+}
+.status-read {
+  background: #e5f5ec;
+  color: #12643d;
+}
+.status-unread {
+  background: #fff2d6;
+  color: #845100;
+}
+.unified-alert-status-note {
+  color: var(--mdms-muted);
+  font-size: 11px;
+  margin-left: 2px;
+}
+.unified-alerts-empty {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body.dark .unified-row-high-consumption {
+  background: color-mix(in srgb, #f0643b 9%, var(--mdms-card));
+}
+body.dark .unified-row-high-consumption td:first-child {
+  box-shadow: inset 3px 0 0 #ff8766;
+}
+body.dark .badge-type-high-consumption {
+  background: #492723;
+  color: #ffb4a9;
+}
+body.dark .badge-type-bill {
+  background: #1a3754;
+  color: #9accf3;
+}
+body.dark .badge-type-system {
+  background: #273649;
+  color: #d3deeb;
+}
+body.dark .badge-type-alert,
+body.dark .status-unread {
+  background: #49391e;
+  color: #f6d28c;
+}
+body.dark .status-read {
+  background: #173c2c;
+  color: #9be0b8;
+}
+@media (max-width: 800px) {
+  .unified-alerts-filter-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .unified-alerts-filter-form .table-search-label,
+  .unified-alerts-filter-form .table-filter-label,
+  .unified-filter-submit,
+  .unified-mark-all-form,
+  .unified-mark-all-form .btn {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* Enterprise Admin: Customer Account Management */
+.customer-accounts-card { margin-bottom: 18px; }
+.customer-accounts-card h2, .customer-accounts-overview h2 { font-size: 1.15rem; margin: 0 0 10px; }
+.customer-accounts-eligible { font-weight: 600; }
+.customer-accounts-loading { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; }
+.customer-accounts-loading[hidden] { display: none; }
+.customer-accounts-spinner { width: 16px; height: 16px; border: 2px solid var(--mdms-border); border-top-color: currentColor; border-radius: 50%; animation: customer-accounts-spin .8s linear infinite; }
+@keyframes customer-accounts-spin { to { transform: rotate(360deg); } }
+.customer-accounts-dialog { max-width: 520px; border: 1px solid var(--mdms-border); border-radius: 10px; padding: 20px; background: var(--mdms-card); color: inherit; }
+.customer-accounts-dialog::backdrop { background: rgba(15, 35, 60, .45); }
+.customer-accounts-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.customer-credentials-warning { border: 1px solid #f0c36d; background: #fff8e6; color: #6b4a00; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.customer-credentials-warning p { margin: 0 0 6px; }
+.customer-credentials-warning p:last-child { margin-bottom: 0; }
+.customer-credentials-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.customer-credential-password { user-select: all; font-size: .95rem; }
+.customer-accounts-overview small { opacity: .7; margin-left: 4px; }
+body.dark .customer-credentials-warning { background: #3a2e12; border-color: #8a6a1f; color: #f5dfa6; }

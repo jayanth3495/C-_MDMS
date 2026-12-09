@@ -17,6 +17,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
     public DbSet<Meter> Meters => Set<Meter>();
     public DbSet<MeterReading> MeterReadings => Set<MeterReading>();
     public DbSet<Bill> Bills => Set<Bill>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -27,14 +28,15 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
     public DbSet<EnterpriseSetting> EnterpriseSettings => Set<EnterpriseSetting>();
     public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
     public DbSet<ImportRow> ImportRows => Set<ImportRow>();
-    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<BulkCommandRequest> BulkCommandRequests => Set<BulkCommandRequest>();
     public DbSet<BulkMeterCommand> BulkMeterCommands => Set<BulkMeterCommand>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+
         base.OnModelCreating(modelBuilder);
+
         modelBuilder.Entity<ApplicationUser>(b =>
         {
             b.Property(x => x.FullName).HasMaxLength(160).IsRequired();

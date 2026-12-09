@@ -1,0 +1,283 @@
+@model MDMS.Web.ViewModels.UserAlertsViewModel
+@using System.Globalization
+@using Microsoft.AspNetCore.WebUtilities
+
+@{
+    ViewData["Title"] = Model.Title;
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var hasUnreadRegularNotifications = Model.Items.Any(item => item.CanMarkAsRead);
+    var totalPages = Model.PageSize > 0
+        ? Math.Max(1, (int)Math.Ceiling(Model.TotalFilteredCount / (double)Model.PageSize))
+        : 1;
+    var currentPage = Math.Clamp(Model.Page, 1, totalPages);
+    var rangeStart = Model.TotalFilteredCount == 0 ? 0 : (currentPage - 1) * Model.PageSize + 1;
+    var rangeEnd = Math.Min(currentPage * Model.PageSize, Model.TotalFilteredCount);
+
+    string BuildUrl(int targetPage, string? targetSortBy = null, bool? targetSortDesc = null)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["page"] = Math.Max(1, targetPage).ToString(CultureInfo.InvariantCulture),
+            ["pageSize"] = Model.PageSize.ToString(CultureInfo.InvariantCulture),
+            ["sortBy"] = targetSortBy ?? Model.SortBy,
+            ["sortDescending"] = (targetSortDesc ?? Model.SortDescending).ToString().ToLowerInvariant()
+        };
+
+        if (!string.IsNullOrWhiteSpace(Model.SelectedType))
+            query["type"] = Model.SelectedType;
+        if (Model.SelectedIsRead.HasValue)
+            query["isRead"] = Model.SelectedIsRead.Value.ToString().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(Model.Search))
+            query["search"] = Model.Search;
+
+        return QueryHelpers.AddQueryString("/user/alerts", query);
+    }
+
+    string BuildSortUrl(string column)
+    {
+        var isSameColumn = string.Equals(Model.SortBy, column, StringComparison.OrdinalIgnoreCase);
+        var nextDescending = isSameColumn ? !Model.SortDescending : column == "createdAt";
+        return BuildUrl(1, column, nextDescending);
+    }
+
+    string SortIndicator(string column)
+    {
+        if (!string.Equals(Model.SortBy, column, StringComparison.OrdinalIgnoreCase))
+            return "↕";
+        return Model.SortDescending ? "↓" : "↑";
+    }
+
+    string FormatTypeLabel(string category) => category switch
+    {
+        "HighConsumption" => "High Consumption",
+        "Bill" => "Bill",
+        "System" => "System",
+        "Alert" => "Alert",
+        _ => category
+    };
+
+    string GetTypeBadgeClass(string category) => category switch
+    {
+        "HighConsumption" => "badge-type-high-consumption",
+        "Bill" => "badge-type-bill",
+        "System" => "badge-type-system",
+        _ => "badge-type-alert"
+    };
+}
+
+<section class="page-header">
+    <div>
+        <h1>@Model.Title</h1>
+        <p>@Model.Subtitle</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-outline-primary" href="/reports/summary.pdf">Download PDF report</a>
+        <button type="button" class="btn btn-primary refresh-button" id="refreshButton" onclick="refreshPage(this)">
+            <span class="refresh-icon" aria-hidden="true">↻</span>
+            <span>Refresh</span>
+        </button>
+    </div>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="alert-state">
+        <strong>Unable to load live data</strong>
+        <p data-no-translate>@Model.ErrorMessage</p>
+        @if (!string.IsNullOrWhiteSpace(Model.ApiPath))
+        {
+            <p class="api-path" data-no-translate>Requested: @Model.ApiPath</p>
+        }
+    </div>
+}
+else
+{
+    <section class="stat-grid unified-alerts-summary" aria-label="Notification summary">
+        <article class="stat-card">
+            <span class="stat-icon" aria-hidden="true">♢</span>
+            <strong>@Model.TotalNotificationsCount</strong>
+            <span>Total notifications</span>
+        </article>
+        <article class="stat-card">
+            <span class="stat-icon" aria-hidden="true">!</span>
+            <strong>@Model.HighConsumptionAlertCount</strong>
+            <span>High-consumption alerts</span>
+        </article>
+        <article class="stat-card">
+            <span class="stat-icon" aria-hidden="true">◔</span>
+            <strong>@Model.UnreadCount</strong>
+            <span>Unread notifications</span>
+        </article>
+    </section>
+
+    <div class="table-card unified-alerts-card">
+        <div class="table-toolbar unified-alerts-toolbar">
+            <form method="get" action="/user/alerts" class="unified-alerts-filter-form" id="unified-alerts-filter-form">
+                <input type="hidden" name="page" value="1" />
+                <input type="hidden" name="pageSize" value="@Model.PageSize" />
+                <input type="hidden" name="sortBy" value="@Model.SortBy" />
+                <input type="hidden" name="sortDescending" value="@Model.SortDescending.ToString().ToLowerInvariant()" />
+
+                <label class="table-search-label">
+                    Search
+                    <input type="search"
+                           name="search"
+                           id="unified-alerts-search"
+                           class="table-search"
+                           value="@Model.Search"
+                           placeholder="Search title, message, or meter number..."
+                           aria-label="Search notifications and alerts" />
+                </label>
+
+                <label class="table-filter-label">
+                    Type
+                    <select name="type" id="unified-alerts-type" class="table-status-filter" aria-label="Filter by notification type">
+                        <option value="" selected="@(string.IsNullOrWhiteSpace(Model.SelectedType))">All</option>
+                        <option value="HighConsumption" selected="@(string.Equals(Model.SelectedType, "HighConsumption", StringComparison.OrdinalIgnoreCase))">High Consumption</option>
+                        <option value="Bill" selected="@(string.Equals(Model.SelectedType, "Bill", StringComparison.OrdinalIgnoreCase))">Bill</option>
+                        <option value="System" selected="@(string.Equals(Model.SelectedType, "System", StringComparison.OrdinalIgnoreCase))">System</option>
+                    </select>
+                </label>
+
+                <label class="table-filter-label">
+                    Read Status
+                    <select name="isRead" id="unified-alerts-read-status" class="table-status-filter" aria-label="Filter by read status">
+                        <option value="" selected="@(!Model.SelectedIsRead.HasValue)">All</option>
+                        <option value="false" selected="@(Model.SelectedIsRead == false)">Unread</option>
+                        <option value="true" selected="@(Model.SelectedIsRead == true)">Read</option>
+                    </select>
+                </label>
+
+                <button type="submit" class="btn btn-secondary unified-filter-submit">Apply</button>
+            </form>
+
+            @if (hasUnreadRegularNotifications)
+            {
+                <form action="/notifications/mark-all" method="post" class="unified-mark-all-form">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <button type="submit" class="btn btn-secondary">Mark all read</button>
+                </form>
+            }
+        </div>
+
+        @if (Model.Items.Count == 0)
+        {
+            <div class="empty-state unified-alerts-empty">
+                <h2>No notifications or alerts found</h2>
+                <p>No records match the current filters.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="mdms-table unified-alerts-table">
+                    <thead>
+                        <tr>
+                            <th>
+                                <a class="sort-button unified-sort-link" href="@BuildSortUrl("type")">Type <span aria-hidden="true">@SortIndicator("type")</span></a>
+                            </th>
+                            <th>
+                                <a class="sort-button unified-sort-link" href="@BuildSortUrl("title")">Title <span aria-hidden="true">@SortIndicator("title")</span></a>
+                            </th>
+                            <th>Message</th>
+                            <th>
+                                <a class="sort-button unified-sort-link" href="@BuildSortUrl("createdAt")">Created At <span aria-hidden="true">@SortIndicator("createdAt")</span></a>
+                            </th>
+                            <th>
+                                <a class="sort-button unified-sort-link" href="@BuildSortUrl("isRead")">Status <span aria-hidden="true">@SortIndicator("isRead")</span></a>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.Items)
+                        {
+                            var isHighConsumption = string.Equals(item.Category, "HighConsumption", StringComparison.OrdinalIgnoreCase);
+                            var rowClasses = new List<string>();
+                            if (isHighConsumption) rowClasses.Add("unified-row-high-consumption");
+                            if (!item.IsRead) rowClasses.Add("unified-row-unread");
+
+                            <tr class="@string.Join(" ", rowClasses)"
+                                data-item-key="@item.ItemKey"
+                                data-source-type="@item.SourceType"
+                                data-source-id="@item.SourceId">
+                                <td class="unified-type-cell">
+                                    <span class="status-badge @GetTypeBadgeClass(item.Category)">@FormatTypeLabel(item.Category)</span>
+                                </td>
+                                <td class="unified-title-cell">
+                                    <strong>@item.Title</strong>
+                                </td>
+                                <td class="unified-message-cell">@item.Message</td>
+                                <td class="unified-created-cell" data-no-translate>@item.CreatedAt.ToString("dd MMM yyyy, hh:mm tt", CultureInfo.InvariantCulture)</td>
+                                <td class="unified-status-cell">
+                                    <div class="unified-status-wrap">
+                                        <span class="status-badge @(item.IsRead ? "status-read" : "status-unread")">
+                                            @(item.IsRead ? "Read" : "Unread")
+                                        </span>
+                                        @if (!string.IsNullOrWhiteSpace(item.AlertStatus))
+                                        {
+                                            <span class="unified-alert-status-note" data-no-translate>(@item.AlertStatus)</span>
+                                        }
+                                        @if (item.CanMarkAsRead)
+                                        {
+                                            <form action="/notifications/@item.SourceId/read" method="post" class="unified-inline-mark-read-form">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                                <button type="submit" class="btn btn-secondary unified-inline-mark-read">Mark read</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <div class="table-pagination">
+            <span class="table-count" data-no-translate>
+                @(Model.TotalFilteredCount > 0 ? $"{rangeStart}–{rangeEnd} of {Model.TotalFilteredCount}" : "No matching records")
+            </span>
+            <div>
+                @if (currentPage > 1)
+                {
+                    <a class="btn btn-secondary" href="@BuildUrl(currentPage - 1)">Previous</a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-secondary" disabled>Previous</button>
+                }
+
+                @if (currentPage < totalPages)
+                {
+                    <a class="btn btn-secondary" href="@BuildUrl(currentPage + 1)">Next</a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-secondary" disabled>Next</button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        (() => {
+            const form = document.getElementById("unified-alerts-filter-form");
+            if (!form) return;
+            const search = document.getElementById("unified-alerts-search");
+            const typeSelect = document.getElementById("unified-alerts-type");
+            const readSelect = document.getElementById("unified-alerts-read-status");
+            let timer;
+
+            typeSelect?.addEventListener("change", () => form.submit());
+            readSelect?.addEventListener("change", () => form.submit());
+            search?.addEventListener("input", () => {
+                window.clearTimeout(timer);
+                timer = window.setTimeout(() => form.submit(), 350);
+            });
+        })();
+    </script>
+}

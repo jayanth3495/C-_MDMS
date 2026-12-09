@@ -1,39 +1,26 @@
-﻿using System;
+﻿﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
 namespace MDMS.Infrastructure.Persistence.Migrations
 {
-    /// <inheritdoc />
+    /// <summary>
+    /// Phase 3 zone operations, reconciled with the local Phase 3 migrations.
+    /// Bills.MeterId, PaymentTransactions, Alerts.ConsumptionKwh/ThresholdKwh and IX_Alerts_MeterId
+    /// are provided by AddMeterSpecificBilling, AddPhase3PaymentTransactions and
+    /// AddHighConsumptionAlertMetadata, so this migration only adds the zone-evaluation alert
+    /// columns and the bulk meter command tables.
+    /// </summary>
     public partial class Phase3ZoneOperations : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropIndex(
-                name: "IX_Alerts_MeterId",
-                table: "Alerts");
-
             migrationBuilder.AddColumn<int>(
-                name: "MeterId",
-                table: "Bills",
+                name: "ZoneId",
+                table: "Alerts",
                 type: "integer",
-                nullable: true);
-
-            migrationBuilder.AddColumn<decimal>(
-                name: "ConsumptionKwh",
-                table: "Alerts",
-                type: "numeric(12,2)",
-                precision: 12,
-                scale: 2,
-                nullable: true);
-
-            migrationBuilder.AddColumn<DateTimeOffset>(
-                name: "EvaluationEnd",
-                table: "Alerts",
-                type: "timestamp with time zone",
                 nullable: true);
 
             migrationBuilder.AddColumn<DateTimeOffset>(
@@ -42,18 +29,10 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
-            migrationBuilder.AddColumn<decimal>(
-                name: "ThresholdKwh",
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "EvaluationEnd",
                 table: "Alerts",
-                type: "numeric(12,2)",
-                precision: 12,
-                scale: 2,
-                nullable: true);
-
-            migrationBuilder.AddColumn<int>(
-                name: "ZoneId",
-                table: "Alerts",
-                type: "integer",
+                type: "timestamp with time zone",
                 nullable: true);
 
             migrationBuilder.CreateTable(
@@ -81,30 +60,6 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                         principalTable: "Zones",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "PaymentTransactions",
-                columns: table => new
-                {
-                    Id = table.Column<int>(type: "integer", nullable: false)
-                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
-                    BillId = table.Column<int>(type: "integer", nullable: false),
-                    ReferenceNumber = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
-                    Amount = table.Column<decimal>(type: "numeric(12,2)", precision: 12, scale: 2, nullable: false),
-                    Method = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
-                    Status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
-                    AttemptedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_PaymentTransactions", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_PaymentTransactions_Bills_BillId",
-                        column: x => x.BillId,
-                        principalTable: "Bills",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -136,13 +91,6 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Bills_MeterId_PeriodStart_PeriodEnd",
-                table: "Bills",
-                columns: new[] { "MeterId", "PeriodStart", "PeriodEnd" },
-                unique: true,
-                filter: "\"MeterId\" IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Alerts_MeterId_EvaluationStart_EvaluationEnd",
@@ -177,17 +125,6 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                 columns: new[] { "RequestId", "MeterId" },
                 unique: true);
 
-            migrationBuilder.CreateIndex(
-                name: "IX_PaymentTransactions_BillId_Status",
-                table: "PaymentTransactions",
-                columns: new[] { "BillId", "Status" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_PaymentTransactions_ReferenceNumber",
-                table: "PaymentTransactions",
-                column: "ReferenceNumber",
-                unique: true);
-
             migrationBuilder.AddForeignKey(
                 name: "FK_Alerts_Zones_ZoneId",
                 table: "Alerts",
@@ -195,14 +132,6 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                 principalTable: "Zones",
                 principalColumn: "Id",
                 onDelete: ReferentialAction.Cascade);
-
-            migrationBuilder.AddForeignKey(
-                name: "FK_Bills_Meters_MeterId",
-                table: "Bills",
-                column: "MeterId",
-                principalTable: "Meters",
-                principalColumn: "Id",
-                onDelete: ReferentialAction.Restrict);
         }
 
         /// <inheritdoc />
@@ -212,22 +141,11 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                 name: "FK_Alerts_Zones_ZoneId",
                 table: "Alerts");
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Bills_Meters_MeterId",
-                table: "Bills");
-
             migrationBuilder.DropTable(
                 name: "BulkMeterCommands");
 
             migrationBuilder.DropTable(
-                name: "PaymentTransactions");
-
-            migrationBuilder.DropTable(
                 name: "BulkCommandRequests");
-
-            migrationBuilder.DropIndex(
-                name: "IX_Bills_MeterId_PeriodStart_PeriodEnd",
-                table: "Bills");
 
             migrationBuilder.DropIndex(
                 name: "IX_Alerts_MeterId_EvaluationStart_EvaluationEnd",
@@ -235,14 +153,6 @@ namespace MDMS.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropIndex(
                 name: "IX_Alerts_ZoneId",
-                table: "Alerts");
-
-            migrationBuilder.DropColumn(
-                name: "MeterId",
-                table: "Bills");
-
-            migrationBuilder.DropColumn(
-                name: "ConsumptionKwh",
                 table: "Alerts");
 
             migrationBuilder.DropColumn(
@@ -254,17 +164,8 @@ namespace MDMS.Infrastructure.Persistence.Migrations
                 table: "Alerts");
 
             migrationBuilder.DropColumn(
-                name: "ThresholdKwh",
-                table: "Alerts");
-
-            migrationBuilder.DropColumn(
                 name: "ZoneId",
                 table: "Alerts");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Alerts_MeterId",
-                table: "Alerts",
-                column: "MeterId");
         }
     }
 }

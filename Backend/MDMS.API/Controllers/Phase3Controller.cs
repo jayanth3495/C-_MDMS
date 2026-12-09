@@ -9,16 +9,7 @@ namespace MDMS.API.Controllers;
 [Route("api")]
 public sealed class Phase3Controller(IPhase3Service service) : ApiControllerBase(null!)
 {
-    [HttpPost("billing/generate")]
-    [Authorize(Roles = MdmsRoles.ZoneAdmin)]
-    public async Task<ActionResult<BillResponse>> GenerateBill([FromBody] GenerateBillRequest request, CancellationToken ct)
-    {
-        if (ZoneScopeId is not int zoneId) return Forbid();
-        var result = await service.GenerateBillAsync(zoneId, request, ct);
-        return result.Forbidden ? Forbid() : result.NotFound ? NotFound(new ProblemDetails { Title = result.Error }) :
-            result.Conflict ? Conflict(new ProblemDetails { Title = result.Error }) :
-            result.Succeeded ? Ok(result.Value) : BadRequest(new ProblemDetails { Title = result.Error });
-    }
+    // POST api/billing/generate is served by BillingController (Enterprise Admin + zone-scoped Zone Admin).
 
     [HttpGet("bills/zone")]
     [Authorize(Roles = MdmsRoles.ZoneAdmin)]
@@ -28,24 +19,19 @@ public sealed class Phase3Controller(IPhase3Service service) : ApiControllerBase
         return Ok(await service.GetZoneBillsAsync(zoneId, ct));
     }
 
-    [HttpPost("bills/{id:int}/payments/mock")]
-    [Authorize(Roles = MdmsRoles.ZoneAdmin + "," + MdmsRoles.EndUser)]
-    public async Task<ActionResult<PaymentResponse>> MockPayment(int id, [FromBody] MockPaymentRequest request, CancellationToken ct)
+    // End-user payments stay on api/bills/{billId}/payments (PaymentsController); the zone-admin
+    // variants live under api/bills/zone/... so the two controllers never share a route template.
+    [HttpPost("bills/zone/{id:int}/payments/mock")]
+    [Authorize(Roles = MdmsRoles.ZoneAdmin)]
+    public async Task<ActionResult<PaymentResponse>> MockPayment(int id, [FromBody] MDMS.Application.MockPaymentRequest request, CancellationToken ct)
     {
-        if (ZoneScopeId is int zoneId)
-        {
-            var result = await service.MockPaymentAsync(zoneId, id, request, ct);
-            return PaymentResult(result);
-        }
-        if (IsEndUser)
-        {
-            return BadRequest(new ProblemDetails { Title = "End-user mock payment is not enabled in this view." });
-        }
-        return Forbid();
+        if (ZoneScopeId is not int zoneId) return Forbid();
+        var result = await service.MockPaymentAsync(zoneId, id, request, ct);
+        return PaymentResult(result);
     }
 
-    [HttpGet("bills/{id:int}/payments")]
-    [Authorize(Roles = MdmsRoles.ZoneAdmin + "," + MdmsRoles.EndUser)]
+    [HttpGet("bills/zone/{id:int}/payments")]
+    [Authorize(Roles = MdmsRoles.ZoneAdmin)]
     public async Task<ActionResult<IReadOnlyList<PaymentResponse>>> GetPayments(int id, CancellationToken ct)
     {
         if (ZoneScopeId is not int zoneId) return Forbid();

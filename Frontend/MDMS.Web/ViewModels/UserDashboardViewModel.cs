@@ -10,6 +10,8 @@ public sealed class UserDashboardViewModel
 
     public int MeterCount { get; set; }
     public decimal LatestConsumptionKwh { get; set; }
+    public decimal? LatestDailyConsumptionKwh { get; set; }
+    public DateOnly? LatestReadingDate { get; set; }
     public int UnpaidBillCount { get; set; }
     public decimal OutstandingAmount { get; set; }
     public int UnreadNotificationCount { get; set; }

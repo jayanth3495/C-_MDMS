@@ -8,3 +8,7 @@ appsettings.*.json
 !appsettings.json
 !appsettings.Development.json
 **/.env
+
+# One-time customer credential exports must never be committed.
+MDMS-Credentials/
+Customer-Login-Credentials*.csv

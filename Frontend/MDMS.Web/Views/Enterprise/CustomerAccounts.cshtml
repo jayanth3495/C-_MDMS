@@ -1,0 +1,174 @@
+@model MDMS.Web.ViewModels.CustomerAccountsViewModel
+@{
+    var result = Model.Result;
+    var hasCredentials = result is not null && result.Credentials.Count > 0;
+}
+
+<section class="page-header">
+    <div>
+        <h1>Customer Account Management</h1>
+        <p>End User login accounts for customers. Passwords and password hashes are never shown here.</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-outline-primary" href="/enterprise/customer-accounts">Refresh overview</a>
+    </div>
+</section>
+
+<section class="mdms-card customer-accounts-card" aria-labelledby="provision-title">
+    <h2 id="provision-title">Provision customer logins</h2>
+    <p>
+        Creates an End User login for every active customer that does not have one yet, using the customer's
+        registered email as the username. Existing accounts and their passwords are never changed.
+        Each new account gets a random temporary password that must be changed at first login.
+    </p>
+
+    @if (Model.Accounts.Count > 0)
+    {
+        <p class="customer-accounts-eligible" data-no-translate>
+            @Model.WithLoginCount of @Model.Accounts.Count customers already have a login.
+            @Model.WithoutLoginCount customer(s) without a login will be considered.
+        </p>
+    }
+
+    <form id="provision-form" action="/enterprise/customer-accounts/provision" method="post">
+        @Html.AntiForgeryToken()
+        <button type="button" class="btn btn-primary" id="provision-open">Provision Customer Logins</button>
+        <span class="customer-accounts-loading" id="provision-loading" role="status" aria-live="polite" hidden>
+            <span class="customer-accounts-spinner" aria-hidden="true"></span>
+            Provisioning accounts… do not close this page.
+        </span>
+    </form>
+
+    <dialog class="customer-accounts-dialog" id="provision-dialog" aria-labelledby="provision-dialog-title">
+        <h2 id="provision-dialog-title">Provision customer logins?</h2>
+        <p data-no-translate>
+            This creates End User accounts for up to @Model.WithoutLoginCount customer(s) without a login.
+        </p>
+        <ul>
+            <li>Temporary passwords are shown <strong>once</strong> on the next page. Download the CSV before leaving it.</li>
+            <li>Passwords are stored only as secure hashes and cannot be recovered later.</li>
+            <li>Customer addresses under <code>.mdms.example</code> cannot receive email.</li>
+        </ul>
+        <div class="customer-accounts-dialog-actions">
+            <button type="button" class="btn btn-secondary" id="provision-cancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="provision-confirm">Yes, provision logins</button>
+        </div>
+    </dialog>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(Model.ProvisioningError))
+{
+    <div class="alert-state" role="alert">
+        <strong>Provisioning did not run</strong>
+        <p data-no-translate>@Model.ProvisioningError</p>
+    </div>
+}
+
+@if (result is not null)
+{
+    <section class="mdms-card customer-accounts-card" aria-labelledby="summary-title">
+        <h2 id="summary-title">Provisioning summary</h2>
+        <div class="stat-grid">
+            <article class="stat-card"><strong>@result.TotalCustomers</strong><span>Total customers</span></article>
+            <article class="stat-card"><strong>@result.AccountsCreated</strong><span>Accounts created</span></article>
+            <article class="stat-card"><strong>@result.ExistingAccountsSkipped</strong><span>Existing accounts skipped</span></article>
+            <article class="stat-card"><strong>@result.InvalidEmailsSkipped</strong><span>Invalid email records skipped</span></article>
+            <article class="stat-card"><strong>@result.Failures</strong><span>Provisioning failures</span></article>
+        </div>
+
+        @if (result.Issues.Count > 0)
+        {
+            <details class="import-errors">
+                <summary>Review @result.Issues.Count skipped or failed record(s)</summary>
+                <ul>
+                    @foreach (var issue in result.Issues)
+                    {
+                        <li data-no-translate>@issue.CustomerNumber (@issue.Email): @issue.Message</li>
+                    }
+                </ul>
+            </details>
+        }
+    </section>
+
+    @if (hasCredentials)
+    {
+        <section class="mdms-card customer-accounts-card customer-credentials" aria-labelledby="credentials-title">
+            <h2 id="credentials-title">Temporary credentials — shown once</h2>
+            <div class="customer-credentials-warning" role="alert">
+                <p><strong>These passwords will not be shown again.</strong> Download the CSV now and store it outside the project folder, for example in <code>Documents\MDMS-Credentials</code>. Do not commit it.</p>
+                <p data-no-translate>@result.EmailDeliveryWarning</p>
+                <p>Customers sign in at the End User login page with their email and temporary password, and must choose a new password at first login. If these passwords are lost, use the password reset process for the affected accounts.</p>
+            </div>
+
+            <div class="customer-credentials-actions">
+                <button type="button" class="btn btn-primary" id="credentials-download">Download Customer Credentials CSV</button>
+                <span class="customer-credentials-saved" id="credentials-saved" role="status" aria-live="polite"></span>
+            </div>
+            @* System.Text.Json escapes <, > and & by default, so the payload cannot close this script element. *@
+            <script type="application/json" id="credentials-csv">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(result.CredentialsCsv))</script>
+
+            <div class="table-scroll">
+                <table class="mdms-table" data-no-translate>
+                    <thead>
+                        <tr><th>Customer ID</th><th>Customer Name</th><th>Email / Username</th><th>Temporary Password</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var credential in result.Credentials)
+                        {
+                            <tr>
+                                <td>@credential.CustomerId</td>
+                                <td>@credential.FullName</td>
+                                <td>@credential.Email</td>
+                                <td><code class="customer-credential-password">@credential.TemporaryPassword</code></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+    else
+    {
+        <div class="empty-state">
+            <h2>No new accounts were created</h2>
+            <p>Every eligible customer already has a login, so no temporary passwords were generated.</p>
+        </div>
+    }
+}
+
+<section class="table-card customer-accounts-overview" aria-labelledby="overview-title">
+    <h2 id="overview-title">Customer accounts</h2>
+    @if (!string.IsNullOrWhiteSpace(Model.AccountsError))
+    {
+        <div class="alert-state"><strong>Unable to load accounts</strong><p data-no-translate>@Model.AccountsError</p></div>
+    }
+    else if (Model.Accounts.Count == 0)
+    {
+        <div class="empty-state"><h2>No customers found</h2><p>There are no customer records in the database.</p></div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="mdms-table" data-no-translate>
+                <thead>
+                    <tr><th>Customer ID</th><th>Customer Name</th><th>Email</th><th>Account Status</th><th>Zone</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var account in Model.Accounts)
+                    {
+                        var statusClass = account.AccountStatus switch { "Active" => "status-active", "Inactive" => "status-inactive", _ => "status-pending" };
+                        <tr>
+                            <td>@account.CustomerId <small>@account.CustomerNumber</small></td>
+                            <td>@account.FullName</td>
+                            <td>@account.Email</td>
+                            <td><span class="status-badge @statusClass">@account.AccountStatus</span></td>
+                            <td>@account.ZoneName</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<script src="~/js/customer-accounts.js" asp-append-version="true"></script>

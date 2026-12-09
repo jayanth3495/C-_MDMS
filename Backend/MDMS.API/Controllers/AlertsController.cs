@@ -17,8 +17,18 @@ public sealed class AlertsController(IReadService service, IHighConsumptionAlert
     public async Task<ActionResult<PageResponse<AlertResponse>>> GetAll(int page = 1, int pageSize = 25, int? zoneId = null, AlertStatus? status = null, AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, AlertType? type = null, CancellationToken cancellationToken = default)
     {
         (page, pageSize) = NormalizePaging(page, pageSize);
-        if (IsZoneAdmin && zoneId is null) zoneId = ZoneScopeId;
-        if (IsZoneAdmin && ZoneScopeId is int scopedZone) zoneId = scopedZone;
+        int? customerId = null;
+        if (IsEndUser)
+        {
+            if (CustomerScopeId is not int customerScopeId) return Forbid();
+            customerId = customerScopeId;
+            zoneId = null;
+        }
+        else if (IsZoneAdmin)
+        {
+            if (ZoneScopeId is not int zoneScopeId) return Forbid();
+            zoneId = zoneScopeId;
+        }
         if (from.HasValue && to.HasValue && to < from) return BadRequest(new ProblemDetails { Title = "The date range is invalid." });
         return Ok(await ReadService.GetAlertsAsync(page, pageSize, zoneId, status, cancellationToken, severity, meterId, search, from, to, sortBy, sortDescending, customerId, type));
     }
