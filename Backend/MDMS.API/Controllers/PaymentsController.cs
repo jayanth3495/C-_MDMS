@@ -12,11 +12,8 @@ public sealed class PaymentsController(
     IReadService readService,
     IPaymentService paymentService) : ApiControllerBase(readService)
 {
-    /// <summary>
-    /// Processes a mock payment for the authenticated end user's bill.
-    /// </summary>
     [HttpPost("mock")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -26,7 +23,6 @@ public sealed class PaymentsController(
         [FromBody] MockPaymentRequest request,
         CancellationToken cancellationToken)
     {
-        // Never accept the customer ID from the client.
         if (CustomerScopeId is not int customerId)
             return Forbid();
 
@@ -50,8 +46,6 @@ public sealed class PaymentsController(
         if (result.Forbidden)
             return Forbid();
 
-        // A failed simulated payment is still a completed transaction.
-        // Return its details so the frontend can display the failure status.
         if (result.Value is not null)
         {
             return Ok(new
@@ -67,11 +61,8 @@ public sealed class PaymentsController(
         });
     }
 
-    /// <summary>
-    /// Gets payment history for a bill owned by the authenticated end user.
-    /// </summary>
     [HttpGet]
-    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(IReadOnlyList<PaymentResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPaymentHistory(
@@ -104,7 +95,5 @@ public sealed class PaymentsController(
     }
 }
 
-/// <summary>
-/// Request body for a mock payment.
-/// </summary>
+/// <summary>Request body for a mock payment.</summary>
 public sealed record MockPaymentRequest(PaymentMethod Method);

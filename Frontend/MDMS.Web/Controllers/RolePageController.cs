@@ -917,8 +917,27 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
         ViewBag.Meters = meters;
         ViewBag.RequestId = requestId;
         JsonElement? request = null;
+        ViewBag.IsInitialCommandRequest = false;
         if (requestId.HasValue)
-            request = await api.GetAsync($"/api/meter-commands/{requestId:D}", ct);
+        {
+            var initialRequestKey = $"initial-command-request:{requestId.Value:N}";
+            var initialRequestJson = HttpContext.Session.GetString(initialRequestKey);
+            if (initialRequestJson is not null)
+            {
+                HttpContext.Session.Remove(initialRequestKey);
+                using var document = JsonDocument.Parse(initialRequestJson);
+                var initialRequest = document.RootElement;
+                if (initialRequest.TryGetProperty("id", out var initialRequestId) &&
+                    initialRequestId.GetGuid() == requestId.Value)
+                {
+                    request = initialRequest.Clone();
+                    ViewBag.IsInitialCommandRequest = true;
+                }
+            }
+
+            if (request is null)
+                request = await api.GetAsync($"/api/meter-commands/{requestId:D}", ct);
+        }
         ViewBag.Request = request;
         return View("~/Views/Zone/Commands.cshtml");
     }
@@ -936,8 +955,10 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
             System.Text.Json.JsonSerializer.SerializeToElement(new { meterIds, commandType = type }), ct);
         if (result.Succeeded && result.Body is JsonElement body && body.TryGetProperty("id", out var id))
         {
-            TempData["CommandMessage"] = $"Bulk request created: {id.GetGuid():D}";
-            return Redirect($"/zone/commands?requestId={id.GetGuid():D}");
+            var requestId = id.GetGuid();
+            TempData["CommandMessage"] = $"Bulk request created: {requestId:D}";
+            HttpContext.Session.SetString($"initial-command-request:{requestId:N}", body.GetRawText());
+            return Redirect($"/zone/commands?requestId={requestId:D}");
         }
         TempData["CommandMessage"] = result.Error ?? "Bulk command request failed.";
         return Redirect("/zone/commands");
@@ -961,7 +982,6 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
         var selectedZone = assignedZoneId is int scopedZoneId
             ? zones.FirstOrDefault(zone => zone.Id == scopedZoneId)
             : null;
-        if (selectedZone is not null) zones = [selectedZone];
         var zoneUnavailable = zonesResponse is null;
         JsonElement? data = null;
         string? errorMessage = zoneUnavailable ? "Could not load zones from the Backend API." : null;

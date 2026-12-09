@@ -107,20 +107,20 @@ internal sealed class EfReadRepository(
             .Select(x => new MeterResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.ZoneId, x.Zone!.Name, x.SerialNumber, x.MeterType, x.Status, x.InstalledAt))
             .SingleOrDefaultAsync(ct);
 
-    public Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct, DateTimeOffset? from = null, DateTimeOffset? toExclusive = null)
+    public Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct, DateTimeOffset? fromUtc = null, DateTimeOffset? toExclusiveUtc = null)
     {
         var query = db.MeterReadings.AsNoTracking().AsQueryable();
         if (meterId.HasValue) query = query.Where(x => x.MeterId == meterId.Value);
         if (customerId.HasValue) query = query.Where(x => x.Meter!.CustomerId == customerId.Value);
-        if (from.HasValue)
+        if (fromUtc.HasValue)
         {
-            var fromUtc = from.Value.ToUniversalTime();
-            query = query.Where(x => x.ReadAt >= fromUtc);
+            var normalizedFromUtc = fromUtc.Value.ToUniversalTime();
+            query = query.Where(x => x.ReadAt >= normalizedFromUtc);
         }
-        if (toExclusive.HasValue)
+        if (toExclusiveUtc.HasValue)
         {
-            var toUtc = toExclusive.Value.ToUniversalTime();
-            query = query.Where(x => x.ReadAt < toUtc);
+            var normalizedToExclusiveUtc = toExclusiveUtc.Value.ToUniversalTime();
+            query = query.Where(x => x.ReadAt < normalizedToExclusiveUtc);
         }
         // Id tie-breaker keeps pagination stable when readings share a timestamp.
         return PageAsync(query.OrderByDescending(x => x.ReadAt).ThenByDescending(x => x.Id), page, pageSize,
@@ -181,7 +181,7 @@ internal sealed class EfReadRepository(
     public Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, AlertStatus? status, CancellationToken ct, AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, int? customerId = null, AlertType? type = null)
     {
         var query = db.Alerts.AsNoTracking().AsQueryable();
-        if (zoneId.HasValue) query = query.Where(x => x.Meter != null && x.Meter.Customer!.ZoneId == zoneId.Value);
+        if (zoneId.HasValue) query = query.Where(x => x.ZoneId == zoneId.Value || (x.Meter != null && x.Meter.ZoneId == zoneId.Value));
         if (customerId.HasValue) query = query.Where(x => x.Meter != null && x.Meter.CustomerId == customerId.Value);
         if (type.HasValue) query = query.Where(x => x.Type == type.Value);
         if (status.HasValue) query = query.Where(x => x.Status == status.Value);

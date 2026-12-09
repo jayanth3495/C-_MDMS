@@ -258,7 +258,7 @@ public static class DatabaseSeeder
             db.PaymentTransactions.Add(new PaymentTransaction
             {
                 BillId = bill.Id,
-                ReferenceNumber = $"DEMO-{bill.Id:D6}-{Guid.NewGuid():N}",
+                ReferenceNumber = $"SEED-PAYMENT-{bill.Id}",
                 Amount = bill.Amount,
                 Method = (PaymentMethod)(bill.Id % 3),
                 Status = PaymentStatus.Succeeded,

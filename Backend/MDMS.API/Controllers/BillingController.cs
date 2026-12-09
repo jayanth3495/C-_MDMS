@@ -21,8 +21,12 @@ public sealed class BillingController(
         [FromBody] GenerateBillRequest request,
         CancellationToken cancellationToken)
     {
+        var meter = await ReadService.GetMeterAsync(request.MeterId, cancellationToken);
+        if (meter is null) return NotFound();
         var zoneScopeId = IsZoneAdmin ? ZoneScopeId : null;
-        if (IsZoneAdmin && zoneScopeId is null)
+        if (IsZoneAdmin && (zoneScopeId is null || meter.ZoneId != zoneScopeId))
+            return Forbid();
+        if (!IsZoneAdmin && !IsEnterpriseAdmin)
             return Forbid();
 
         var result = await billingService.GenerateBillAsync(
@@ -32,12 +36,9 @@ public sealed class BillingController(
             zoneScopeId,
             cancellationToken);
 
-        if (result.NotFound)
-            return NotFound();
-        if (result.Conflict)
-            return Conflict(new ProblemDetails { Title = result.Error });
-        if (result.Forbidden)
-            return Forbid();
+        if (result.NotFound) return NotFound();
+        if (result.Conflict) return Conflict(new ProblemDetails { Title = result.Error });
+        if (result.Forbidden) return Forbid();
         if (result.Value is null)
             return BadRequest(new ProblemDetails { Title = result.Error ?? "The bill could not be generated." });
 

@@ -18,8 +18,8 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.AddDebug();
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddOptions<BillingOptions>()
-    .Bind(builder.Configuration.GetSection(BillingOptions.SectionName))
+builder.Services.AddOptions<MDMS.Application.BillingOptions>()
+    .Bind(builder.Configuration.GetSection(MDMS.Application.BillingOptions.SectionName))
     .Validate(options => options.TariffPerKwh is > 0 and <= 99999999.9999m,
         "Billing:TariffPerKwh must be positive and fit the configured numeric precision.")
     .ValidateOnStart();

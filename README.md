@@ -20,6 +20,7 @@ The API requires a PostgreSQL connection string and a JWT signing key of at leas
 ```powershell
 dotnet user-secrets init --project Backend/MDMS.API/MDMS.API.csproj
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=MDMS;Username=postgres;Password=YOUR_PASSWORD" --project Backend/MDMS.API/MDMS.API.csproj
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=MDMS;Username=postgres;Password=YOUR_PASSWORD" --project Backend/MDMS.Worker/MDMS.Worker.csproj
 dotnet user-secrets set "Jwt:SigningKey" "REPLACE_WITH_A_RANDOM_SECRET_AT_LEAST_32_BYTES" --project Backend/MDMS.API/MDMS.API.csproj
 ```
 
@@ -169,6 +170,9 @@ Services: Web at `http://localhost:8080`, API at `http://localhost:8081`,
 RabbitMQ management at `http://localhost:15672`, and PostgreSQL on port `5432`.
 The Phase 3 migration is applied automatically by API startup when
 `Database:SeedOnStartup=true`.
+For a local non-Compose run, configure the Worker database connection in its
+own User Secrets store (the API and Worker do not share project secrets) and run
+`dotnet run --project Backend/MDMS.Worker/MDMS.Worker.csproj` in a separate terminal.
 
 Zone Admin pages:
 

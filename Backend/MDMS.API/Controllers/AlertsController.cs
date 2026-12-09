@@ -1,20 +1,31 @@
 using MDMS.Application;
 using MDMS.Domain;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Authorization;
 using MDMS.Infrastructure.Identity;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace MDMS.API.Controllers;
 
-/// <summary>Read endpoints for monitoring alerts.</summary>
 [Route("api/alerts")]
 public sealed class AlertsController(IReadService service, IHighConsumptionAlertService highConsumptionAlerts) : ApiControllerBase(service)
 {
-    /// <summary>Lists alerts with optional zone and status filters.</summary>
     [HttpGet]
     [Authorize(Roles = MdmsRoles.All)]
     [ProducesResponseType(typeof(PageResponse<AlertResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PageResponse<AlertResponse>>> GetAll(int page = 1, int pageSize = 25, int? zoneId = null, AlertStatus? status = null, AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, AlertType? type = null, CancellationToken cancellationToken = default)
+    public async Task<ActionResult<PageResponse<AlertResponse>>> GetAll(
+        int page = 1,
+        int pageSize = 25,
+        int? zoneId = null,
+        AlertStatus? status = null,
+        AlertSeverity? severity = null,
+        int? meterId = null,
+        string? search = null,
+        DateTimeOffset? from = null,
+        DateTimeOffset? to = null,
+        string? sortBy = null,
+        bool sortDescending = false,
+        AlertType? type = null,
+        CancellationToken cancellationToken = default)
     {
         (page, pageSize) = NormalizePaging(page, pageSize);
         int? customerId = null;
@@ -29,8 +40,17 @@ public sealed class AlertsController(IReadService service, IHighConsumptionAlert
             if (ZoneScopeId is not int zoneScopeId) return Forbid();
             zoneId = zoneScopeId;
         }
-        if (from.HasValue && to.HasValue && to < from) return BadRequest(new ProblemDetails { Title = "The date range is invalid." });
-        return Ok(await ReadService.GetAlertsAsync(page, pageSize, zoneId, status, cancellationToken, severity, meterId, search, from, to, sortBy, sortDescending, customerId, type));
+        else if (!IsEnterpriseAdmin)
+        {
+            return Forbid();
+        }
+
+        if (from.HasValue && to.HasValue && to < from)
+            return BadRequest(new ProblemDetails { Title = "The date range is invalid." });
+
+        return Ok(await ReadService.GetAlertsAsync(
+            page, pageSize, zoneId, status, cancellationToken,
+            severity, meterId, search, from, to, sortBy, sortDescending, customerId, type));
     }
 
     [HttpPost("high-consumption/evaluate")]
@@ -59,7 +79,8 @@ public sealed class AlertsController(IReadService service, IHighConsumptionAlert
         var result = await highConsumptionAlerts.EvaluateAsync(request, customerScopeId, zoneScopeId, cancellationToken);
         if (result.NotFound) return NotFound();
         if (result.Forbidden) return Forbid();
-        if (result.Value is null) return BadRequest(new ProblemDetails { Title = result.Error ?? "The alert evaluation could not be completed." });
+        if (result.Value is null)
+            return BadRequest(new ProblemDetails { Title = result.Error ?? "The alert evaluation could not be completed." });
         return Ok(result.Value);
     }
 }

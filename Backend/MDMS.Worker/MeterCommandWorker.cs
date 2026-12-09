@@ -14,6 +14,13 @@ public sealed class MeterCommandWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await using (var scope = scopeFactory.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            if (!await db.Database.CanConnectAsync(stoppingToken))
+                throw new InvalidOperationException("The MDMS Worker cannot connect to its configured PostgreSQL database.");
+        }
+
         var section = configuration.GetSection("RabbitMQ");
         var factory = new ConnectionFactory
         {
@@ -35,17 +42,22 @@ public sealed class MeterCommandWorker(
         var consumer = new AsyncEventingBasicConsumer(channel);
         consumer.ReceivedAsync += async (_, args) =>
         {
+            Guid? commandId = null;
             try
             {
                 var message = JsonSerializer.Deserialize<MeterCommandMessage>(args.Body.Span);
                 if (message is null) throw new InvalidOperationException("Invalid command message.");
+                commandId = message.CommandId;
                 await ProcessAsync(message, stoppingToken);
                 await channel.BasicAckAsync(args.DeliveryTag, false, stoppingToken);
             }
             catch (Exception exception)
             {
-                logger.LogError(exception, "Meter command delivery {DeliveryTag} failed.", args.DeliveryTag);
-                await channel.BasicNackAsync(args.DeliveryTag, false, false, stoppingToken);
+                logger.LogError(
+                    "Meter command delivery {DeliveryTag} for command {CommandId} failed with {ExceptionType}; it will be retried.",
+                    args.DeliveryTag, commandId, exception.GetType().Name);
+                await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+                await channel.BasicNackAsync(args.DeliveryTag, false, true, stoppingToken);
             }
         };
         await channel.BasicConsumeAsync(queue, false, consumer, stoppingToken);
@@ -57,7 +69,8 @@ public sealed class MeterCommandWorker(
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var command = await db.BulkMeterCommands.Include(x => x.Meter).SingleOrDefaultAsync(x => x.Id == message.CommandId, ct);
-        if (command is null) return;
+        if (command is null)
+            throw new InvalidOperationException("The command record was not found in the configured PostgreSQL database.");
         if (command.Status == MeterCommandStatus.Succeeded) return;
 
         command.Status = MeterCommandStatus.Processing;

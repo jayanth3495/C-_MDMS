@@ -9,7 +9,7 @@ public interface IReadService
     Task<CustomerResponse?> GetCustomerAsync(int id, CancellationToken ct);
     Task<PageResponse<MeterResponse>> GetMetersAsync(int page, int pageSize, int? customerId, int? zoneId, CancellationToken ct, string? search = null, MDMS.Domain.MeterStatus? status = null, string? sortBy = null, bool sortDescending = false);
     Task<MeterResponse?> GetMeterAsync(int id, CancellationToken ct);
-    Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct, DateTimeOffset? from = null, DateTimeOffset? toExclusive = null);
+    Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct, DateTimeOffset? fromUtc = null, DateTimeOffset? toExclusiveUtc = null);
     Task<PageResponse<BillResponse>> GetBillsAsync(int page, int pageSize, int? customerId, int? zoneId, MDMS.Domain.BillStatus? status, CancellationToken ct, string? search = null, int? month = null, int? year = null, string? sortBy = null, bool sortDescending = false);
     Task<BillResponse?> GetBillAsync(int id, CancellationToken ct);
     Task<IReadOnlyList<BillDayResponse>> GetBillDaysAsync(int billId, CancellationToken ct);

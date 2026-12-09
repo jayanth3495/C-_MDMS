@@ -120,7 +120,7 @@ public sealed class CustomerAccountProvisioningTests
 
     private static UsersController CreateUsersController(string actorName)
     {
-        var controller = new UsersController(management: null!);
+        var controller = new UsersController(readService: null!, management: null!);
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext

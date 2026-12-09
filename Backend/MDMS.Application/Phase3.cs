@@ -37,7 +37,10 @@ public interface IPhase3Service
     Task<IReadOnlyList<BillResponse>> GetZoneBillsAsync(int zoneId, CancellationToken ct);
     Task<ServiceResult<PaymentResponse>> MockPaymentAsync(int zoneId, int billId, MockPaymentRequest request, CancellationToken ct);
     Task<IReadOnlyList<PaymentResponse>> GetPaymentHistoryAsync(int zoneId, int billId, CancellationToken ct);
+    Task<ServiceResult<PaymentResponse>> MockCustomerPaymentAsync(int customerId, int billId, MockPaymentRequest request, CancellationToken ct);
+    Task<ServiceResult<IReadOnlyList<PaymentResponse>>> GetCustomerPaymentHistoryAsync(int customerId, int billId, CancellationToken ct);
     Task<ServiceResult<AlertResponse>> EvaluateAlertAsync(int zoneId, EvaluateAlertRequest request, CancellationToken ct);
+    Task<ServiceResult<AlertResponse>> EvaluateCustomerAlertAsync(int customerId, EvaluateAlertRequest request, CancellationToken ct);
     Task<IReadOnlyList<AlertResponse>> GetZoneAlertsAsync(int zoneId, CancellationToken ct);
     Task<ServiceResult<BulkCommandRequestResponse>> CreateBulkCommandsAsync(int zoneId, int userId, BulkCommandRequestDto request, CancellationToken ct);
     Task<ServiceResult<BulkCommandRequestResponse>> GetBulkRequestAsync(int zoneId, Guid requestId, CancellationToken ct);

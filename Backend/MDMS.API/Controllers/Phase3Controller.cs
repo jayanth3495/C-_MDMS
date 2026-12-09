@@ -5,9 +5,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace MDMS.API.Controllers;
 
-[ApiController]
 [Route("api")]
-public sealed class Phase3Controller(IPhase3Service service) : ApiControllerBase(null!)
+public sealed class Phase3Controller(IReadService readService, IPhase3Service service) : ApiControllerBase(readService)
 {
     // POST api/billing/generate is served by BillingController (Enterprise Admin + zone-scoped Zone Admin).
 

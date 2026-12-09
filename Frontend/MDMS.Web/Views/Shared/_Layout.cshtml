@@ -106,7 +106,7 @@
                     @if (role == "zone")
                     {
                         <div class="zone-selector" aria-label="Selected zone">
-                            <label for="zoneSelector">Selected zone</label>
+                            <label for="zoneSelector">Assigned zone</label>
 
                             <select id="zoneSelector"
                                     data-zone-selector
@@ -114,8 +114,9 @@
                                 @foreach (var zone in pageModel?.Zones ?? [])
                                 {
                                     <option value="@zone.Id"
-                                            selected="@(selectedZoneId == zone.Id)">
-                                        @zone.Name
+                                            selected="@(selectedZoneId == zone.Id)"
+                                            disabled="@(selectedZoneId != zone.Id)">
+                                        @(selectedZoneId == zone.Id ? zone.Name : $"{zone.Name} (Not assigned)")
                                     </option>
                                 }
                             </select>
