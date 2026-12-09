@@ -26,6 +26,8 @@ public sealed class AccessTokenIssuer(IOptions<JwtOptions> options)
             claims.Add(new Claim("zone_id", zoneId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         if (user.CustomerId is int customerId)
             claims.Add(new Claim("customer_id", customerId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (user.MustChangePassword)
+            claims.Add(new Claim("must_change_password", "true"));
 
         var credentials = new SigningCredentials(
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey)),

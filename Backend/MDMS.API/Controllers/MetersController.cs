@@ -43,15 +43,18 @@ public sealed class MetersController(IReadService service, IManagementService ma
     [HttpGet("{id:int}/readings")]
     [Authorize(Roles = MdmsRoles.All)]
     [ProducesResponseType(typeof(PageResponse<MeterReadingResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PageResponse<MeterReadingResponse>>> GetReadings(int id, int page = 1, int pageSize = 25, CancellationToken cancellationToken = default)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PageResponse<MeterReadingResponse>>> GetReadings(int id, int page = 1, int pageSize = 25, DateOnly? from = null, DateOnly? to = null, CancellationToken cancellationToken = default)
     {
+        if (!MeterReadingsController.TryResolveRange(from, to, out var fromUtc, out var toExclusiveUtc))
+            return BadRequest(new ProblemDetails { Title = MeterReadingsController.InvalidRangeMessage });
         var meter = await ReadService.GetMeterAsync(id, cancellationToken);
         if (meter is null)
             return NotFound();
         if (IsEndUser && CustomerScopeId != meter.CustomerId)
             return Forbid();
         (page, pageSize) = NormalizePaging(page, pageSize);
-        return Ok(await ReadService.GetReadingsAsync(page, pageSize, id, null, cancellationToken));
+        return Ok(await ReadService.GetReadingsAsync(page, pageSize, id, null, cancellationToken, fromUtc, toExclusiveUtc));
     }
 
     [HttpPost]
@@ -101,11 +104,30 @@ public sealed class MetersController(IReadService service, IManagementService ma
 [Produces("application/json")]
 public sealed class MeterReadingsController(IReadService service) : ControllerBase
 {
-    /// <summary>Lists meter readings with optional meter or customer filter.</summary>
+    public const string InvalidRangeMessage = "The date range is invalid. The end date must be on or after the start date.";
+
+    /// <summary>
+    /// Converts optional inclusive India calendar dates to a UTC half-open interval.
+    /// Returns false when both dates are supplied and the end precedes the start.
+    /// </summary>
+    public static bool TryResolveRange(DateOnly? from, DateOnly? to, out DateTimeOffset? fromUtc, out DateTimeOffset? toExclusiveUtc)
+    {
+        fromUtc = null;
+        toExclusiveUtc = null;
+        if (from.HasValue && to.HasValue && to.Value < from.Value) return false;
+        if (from.HasValue) fromUtc = IndiaCalendar.ToUtcRange(from.Value, from.Value).StartUtc;
+        if (to.HasValue) toExclusiveUtc = IndiaCalendar.ToUtcRange(to.Value, to.Value).EndExclusiveUtc;
+        return true;
+    }
+
+    /// <summary>Lists meter readings with optional meter, customer and inclusive date (IST) filters.</summary>
     [HttpGet]
     [ProducesResponseType(typeof(PageResponse<MeterReadingResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PageResponse<MeterReadingResponse>>> GetAll(int page = 1, int pageSize = 25, int? meterId = null, int? customerId = null, CancellationToken cancellationToken = default)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PageResponse<MeterReadingResponse>>> GetAll(int page = 1, int pageSize = 25, int? meterId = null, int? customerId = null, DateOnly? from = null, DateOnly? to = null, CancellationToken cancellationToken = default)
     {
+        if (!TryResolveRange(from, to, out var fromUtc, out var toExclusiveUtc))
+            return BadRequest(new ProblemDetails { Title = InvalidRangeMessage });
         (page, pageSize) = ApiControllerBase.NormalizePaging(page, pageSize);
         if (User.IsInRole(MdmsRoles.EndUser))
         {
@@ -118,7 +140,7 @@ public sealed class MeterReadingsController(IReadService service) : ControllerBa
                 if (meter.CustomerId != scopeCustomerId) return Forbid();
             }
         }
-        return Ok(await service.GetReadingsAsync(page, pageSize, meterId, customerId, cancellationToken));
+        return Ok(await service.GetReadingsAsync(page, pageSize, meterId, customerId, cancellationToken, fromUtc, toExclusiveUtc));
     }
 }
 

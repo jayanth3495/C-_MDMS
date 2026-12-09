@@ -67,6 +67,23 @@ public sealed class UsersController(IManagementService management) : ControllerB
         return Ok(new { updatedCount, results });
     }
 
+    [HttpPost("provision-customers")]
+    [Authorize(Roles = MdmsRoles.EnterpriseAdmin)]
+    [ProducesResponseType(typeof(BulkCustomerProvisioningResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<BulkCustomerProvisioningResult>> ProvisionCustomers(
+        ICustomerAccountProvisioningService provisioning,
+        IHostEnvironment environment,
+        CancellationToken cancellationToken)
+    {
+        if (!environment.IsDevelopment())
+            return NotFound();
+
+        var result = await provisioning.ProvisionActiveCustomersAsync(Actor, cancellationToken);
+        return Ok(result);
+    }
+
     private string Actor => User.FindFirst("name")?.Value ?? User.FindFirst("sub")?.Value ?? "unknown";
     private int? ZoneScopeId => int.TryParse(User.FindFirst("zone_id")?.Value, out var id) ? id : null;
 }
