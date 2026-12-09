@@ -71,6 +71,12 @@ public sealed class ProfileSettingsViewModel
     public string? ErrorMessage { get; set; }
 }
 
+public sealed class NotificationPreferencesViewModel
+{
+    public bool EmailNotificationsEnabled { get; set; }
+    public bool SmsNotificationsEnabled { get; set; }
+}
+
 public sealed class ChangePasswordViewModel
 {
     [Required, DataType(DataType.Password)] public string CurrentPassword { get; set; } = string.Empty;

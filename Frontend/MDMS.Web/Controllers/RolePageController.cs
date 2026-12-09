@@ -615,30 +615,55 @@ public async Task<IActionResult> Dashboard(
     [HttpPost("/user/profile"), ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateProfile(ProfileSettingsViewModel model, CancellationToken ct)
     {
+        // Full name, email and phone are read-only for End Users: posted values for them are ignored and
+        // the stored values are sent back unchanged, so only the address can be edited here.
+        ModelState.Remove(nameof(ProfileSettingsViewModel.FullName));
+        ModelState.Remove(nameof(ProfileSettingsViewModel.Phone));
+        var profile = ReadProfile(await api.GetAsync("/api/settings/profile", ct));
+        ViewData["Role"] = "end-user";
+        if (profile.ErrorMessage is not null)
+            return View("ProfileSettings", profile);
+
+        profile.Address = model.Address;
         if (!ModelState.IsValid)
         {
-            model.Email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? string.Empty;
-            model.ErrorMessage = "Profile changes were not saved. Correct the highlighted fields and try again.";
-            ViewData["Role"] = "end-user";
-            return View("ProfileSettings", model);
+            profile.ErrorMessage = "Profile changes were not saved. Correct the highlighted fields and try again.";
+            return View("ProfileSettings", profile);
         }
-        if (!await api.PutStatusAsync("/api/settings/profile", new { model.FullName, model.Phone, model.Address }, ct))
-            model.ErrorMessage = "Profile changes could not be saved.";
-        else model.Message = "Profile updated.";
-        model.Email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? string.Empty;
-        ViewData["Role"] = "end-user";
-        return View("ProfileSettings", model);
+        if (!await api.PutStatusAsync("/api/settings/profile", new { profile.FullName, profile.Phone, model.Address }, ct))
+            profile.ErrorMessage = "Profile changes could not be saved.";
+        else profile.Message = "Profile updated.";
+        return View("ProfileSettings", profile);
     }
 
     [HttpPost("/user/profile/preferences"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdatePreferences(ProfileSettingsViewModel model, CancellationToken ct)
+    public async Task<IActionResult> UpdatePreferences(NotificationPreferencesViewModel model, CancellationToken ct)
     {
-        if (!await api.PutStatusAsync("/api/settings/preferences", new { model.EmailNotificationsEnabled, model.SmsNotificationsEnabled }, ct))
-            model.ErrorMessage = "Notification preferences could not be saved.";
-        else model.Message = "Notification preferences updated.";
-        model.Email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? string.Empty;
+        var saved = await api.PutStatusAsync(
+            "/api/settings/preferences",
+            new { model.EmailNotificationsEnabled, model.SmsNotificationsEnabled },
+            ct);
+        var profile = ReadProfile(await api.GetAsync("/api/settings/profile", ct));
+        ModelState.Remove(nameof(NotificationPreferencesViewModel.EmailNotificationsEnabled));
+        ModelState.Remove(nameof(NotificationPreferencesViewModel.SmsNotificationsEnabled));
         ViewData["Role"] = "end-user";
-        return View("ProfileSettings", model);
+
+        if (profile.ErrorMessage is not null)
+        {
+            profile.ErrorMessage = saved
+                ? "Notification preferences were saved, but profile information could not be reloaded."
+                : "Notification preferences could not be saved, and profile information could not be reloaded.";
+        }
+        else if (saved)
+        {
+            profile.Message = "Notification preferences updated.";
+        }
+        else
+        {
+            profile.ErrorMessage = "Notification preferences could not be saved.";
+        }
+
+        return View("ProfileSettings", profile);
     }
 
     [HttpPost("/user/profile/password"), ValidateAntiForgeryToken]

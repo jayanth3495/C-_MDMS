@@ -381,26 +381,36 @@ internal sealed class ManagementService(ApplicationDbContext db, UserManager<App
     {
         var user = await users.FindByIdAsync(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (user is null) return new(null, NotFound: true);
-        user.FullName = request.FullName.Trim();
-        var updated = await users.UpdateAsync(user);
-        if (!updated.Succeeded) return new(null, string.Join(" ", updated.Errors.Select(x => x.Description)));
 
         string? phone = null;
         string? address = null;
         if (user.CustomerId.HasValue)
         {
+            // End User (customer-linked) accounts: full name, email and phone number are read-only on the
+            // profile page and are maintained by administrators. Only the address can be changed here.
             var customer = await db.Customers.SingleOrDefaultAsync(x => x.Id == user.CustomerId.Value, ct);
             if (customer is null) return new(null, NotFound: true);
-            customer.FullName = user.FullName;
-            if (request.Phone is not null) customer.Phone = request.Phone.Trim();
+            var nameChanged = !string.Equals(request.FullName.Trim(), user.FullName.Trim(), StringComparison.Ordinal);
+            var phoneChanged = request.Phone is not null &&
+                !string.Equals(request.Phone.Trim(), customer.Phone.Trim(), StringComparison.Ordinal);
+            if (nameChanged || phoneChanged)
+                return new(null, "Full name and phone number cannot be changed from the profile page.", Forbidden: true);
+
             if (request.Address is not null) customer.Address = request.Address.Trim();
             phone = customer.Phone;
             address = customer.Address;
         }
-        else if (user.ZoneId is int zoneId)
+        else
         {
-            var admin = await db.ZoneAdmins.SingleOrDefaultAsync(x => x.ZoneId == zoneId && x.Email == user.Email, ct);
-            if (admin is not null) admin.FullName = user.FullName;
+            user.FullName = request.FullName.Trim();
+            var updated = await users.UpdateAsync(user);
+            if (!updated.Succeeded) return new(null, string.Join(" ", updated.Errors.Select(x => x.Description)));
+
+            if (user.ZoneId is int zoneId)
+            {
+                var admin = await db.ZoneAdmins.SingleOrDefaultAsync(x => x.ZoneId == zoneId && x.Email == user.Email, ct);
+                if (admin is not null) admin.FullName = user.FullName;
+            }
         }
         await db.SaveChangesAsync(ct);
         await AddAuditAsync(actor, "Updated profile", "User", id, "Updated own profile.", ct);
