@@ -5,9 +5,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace MDMS.API.Controllers;
 
-[ApiController]
 [Route("api")]
-public sealed class Phase3Controller(IPhase3Service service) : ApiControllerBase(null!)
+public sealed class Phase3Controller(IReadService readService, IPhase3Service service) : ApiControllerBase(readService)
 {
     [HttpPost("billing/generate")]
     [Authorize(Roles = MdmsRoles.ZoneAdmin)]
@@ -26,31 +25,6 @@ public sealed class Phase3Controller(IPhase3Service service) : ApiControllerBase
     {
         if (ZoneScopeId is not int zoneId) return Forbid();
         return Ok(await service.GetZoneBillsAsync(zoneId, ct));
-    }
-
-    [HttpPost("bills/{id:int}/payments/mock")]
-    [Authorize(Roles = MdmsRoles.ZoneAdmin + "," + MdmsRoles.EndUser)]
-    public async Task<ActionResult<PaymentResponse>> MockPayment(int id, [FromBody] MockPaymentRequest request, CancellationToken ct)
-    {
-        if (ZoneScopeId is int zoneId)
-        {
-            var result = await service.MockPaymentAsync(zoneId, id, request, ct);
-            return PaymentResult(result);
-        }
-        if (IsEndUser)
-        {
-            return BadRequest(new ProblemDetails { Title = "End-user mock payment is not enabled in this view." });
-        }
-        return Forbid();
-    }
-
-    [HttpGet("bills/{id:int}/payments")]
-    [Authorize(Roles = MdmsRoles.ZoneAdmin + "," + MdmsRoles.EndUser)]
-    public async Task<ActionResult<IReadOnlyList<PaymentResponse>>> GetPayments(int id, CancellationToken ct)
-    {
-        if (ZoneScopeId is not int zoneId) return Forbid();
-        var result = await service.GetPaymentHistoryAsync(zoneId, id, ct);
-        return Ok(result);
     }
 
     [HttpPost("alerts/evaluate")]
@@ -110,8 +84,4 @@ public sealed class Phase3Controller(IPhase3Service service) : ApiControllerBase
         return Ok(await service.GetZoneDashboardAsync(zoneId, start, end, ct));
     }
 
-    private ActionResult<PaymentResponse> PaymentResult(ServiceResult<PaymentResponse> result) =>
-        result.Forbidden ? Forbid() : result.NotFound ? NotFound(new ProblemDetails { Title = result.Error }) :
-        result.Conflict ? Conflict(new ProblemDetails { Title = result.Error }) :
-        result.Succeeded ? Ok(result.Value) : BadRequest(new ProblemDetails { Title = result.Error });
 }

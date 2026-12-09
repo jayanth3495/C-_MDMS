@@ -1,14 +1,16 @@
 @using System.Text.Json
+@using System.Globalization
 @{
     ViewData["Title"] = "Billing Management";
     var meters = ViewBag.Meters as JsonElement?;
     var bills = ViewBag.Bills as JsonElement?;
 }
+<div class="zone-billing">
 <section class="page-header"><div><h1>Billing Management</h1><p>Generate and review bills for meters in your assigned zone.</p></div></section>
 @if (TempData["BillingMessage"] is string message) { <p class="import-summary" role="status">@message</p> }
 <section class="mdms-card">
     <h2>Generate bill</h2>
-    <form method="post" action="/zone/billing/generate" class="report-filter-bar">
+    <form method="post" action="/zone/billing/generate" class="report-filter-bar billing-generation-form">
         @Html.AntiForgeryToken()
         <label>Meter
             <select name="meterId" required>
@@ -31,12 +33,22 @@
     <h2>Bill history</h2>
     @if (bills is JsonElement billData && billData.ValueKind == JsonValueKind.Array && billData.GetArrayLength() > 0)
     {
-        <div class="table-responsive"><table class="data-table"><thead><tr><th>Bill</th><th>Customer</th><th>Period</th><th>Consumption</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+        <div class="table-responsive"><table class="data-table billing-history-table"><thead><tr><th>Bill</th><th>Customer</th><th>Billing period</th><th>Consumption</th><th>Amount</th><th>Status</th></tr></thead><tbody>
         @foreach (var bill in billData.EnumerateArray())
         {
-            <tr><td>@bill.GetProperty("billNumber").GetString()</td><td>@bill.GetProperty("customerName").GetString()</td><td>@bill.GetProperty("periodStart").GetString() - @bill.GetProperty("periodEnd").GetString()</td><td>@bill.GetProperty("consumptionKwh").GetDecimal().ToString("N2") kWh</td><td>@bill.GetProperty("amount").GetDecimal().ToString("N2")</td><td><span class="status-badge">@bill.GetProperty("status").GetString()</span></td></tr>
+            var periodStart = bill.GetProperty("periodStart").GetDateTimeOffset();
+            var periodEnd = bill.GetProperty("periodEnd").GetDateTimeOffset();
+            <tr>
+                <td class="billing-bill-number">@bill.GetProperty("billNumber").GetString()</td>
+                <td>@bill.GetProperty("customerName").GetString()</td>
+                <td><span class="billing-period"><span>@periodStart.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</span><span>to @periodEnd.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</span></span></td>
+                <td class="billing-number">@bill.GetProperty("consumptionKwh").GetDecimal().ToString("N2", CultureInfo.InvariantCulture) kWh</td>
+                <td class="billing-number">@bill.GetProperty("amount").GetDecimal().ToString("N2", CultureInfo.InvariantCulture)</td>
+                <td><span class="status-badge">@bill.GetProperty("status").GetString()</span></td>
+            </tr>
         }
         </tbody></table></div>
     }
     else { <div class="empty-state"><h2>No bills yet</h2><p>Generated bills for this zone will appear here.</p></div> }
 </section>
+</div>

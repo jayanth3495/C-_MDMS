@@ -238,4 +238,27 @@ public static class DatabaseSeeder
 
         await db.SaveChangesAsync(ct);
     }
+
+    public static async Task SeedHistoricalPaymentTransactionsAsync(ApplicationDbContext db, CancellationToken ct = default)
+    {
+        var paidBillsWithoutPayments = await db.Bills
+            .Where(bill => bill.Status == BillStatus.Paid &&
+                !db.PaymentTransactions.Any(payment => payment.BillId == bill.Id))
+            .ToListAsync(ct);
+        foreach (var bill in paidBillsWithoutPayments)
+        {
+            db.PaymentTransactions.Add(new PaymentTransaction
+            {
+                BillId = bill.Id,
+                ReferenceNumber = $"SEED-PAYMENT-{bill.Id}",
+                Amount = bill.Amount,
+                Method = "UPI",
+                Status = PaymentStatus.Succeeded,
+                AttemptedAt = bill.IssuedAt
+            });
+        }
+
+        if (paidBillsWithoutPayments.Count > 0)
+            await db.SaveChangesAsync(ct);
+    }
 }

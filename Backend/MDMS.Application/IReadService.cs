@@ -9,11 +9,11 @@ public interface IReadService
     Task<CustomerResponse?> GetCustomerAsync(int id, CancellationToken ct);
     Task<PageResponse<MeterResponse>> GetMetersAsync(int page, int pageSize, int? customerId, int? zoneId, CancellationToken ct, string? search = null, MDMS.Domain.MeterStatus? status = null, string? sortBy = null, bool sortDescending = false);
     Task<MeterResponse?> GetMeterAsync(int id, CancellationToken ct);
-    Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct);
+    Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct, DateTimeOffset? fromUtc = null, DateTimeOffset? toExclusiveUtc = null);
     Task<PageResponse<BillResponse>> GetBillsAsync(int page, int pageSize, int? customerId, int? zoneId, MDMS.Domain.BillStatus? status, CancellationToken ct, string? search = null, int? month = null, int? year = null, string? sortBy = null, bool sortDescending = false);
     Task<BillResponse?> GetBillAsync(int id, CancellationToken ct);
     Task<IReadOnlyList<BillDayResponse>> GetBillDaysAsync(int billId, CancellationToken ct);
-    Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, MDMS.Domain.AlertStatus? status, CancellationToken ct, MDMS.Domain.AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false);
+    Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, MDMS.Domain.AlertStatus? status, CancellationToken ct, MDMS.Domain.AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, int? customerId = null);
     Task<PageResponse<NotificationResponse>> GetNotificationsAsync(int page, int pageSize, int? customerId, int? zoneId, bool? isRead, CancellationToken ct, string? search = null, string? sortBy = null, bool sortDescending = true);
     Task<PageResponse<AuditLogResponse>> GetAuditLogsAsync(int page, int pageSize, string? entityType, CancellationToken ct, string? actor = null, string? action = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, string? search = null);
     Task<IReadOnlyList<SettingResponse>> GetSettingsAsync(CancellationToken ct);

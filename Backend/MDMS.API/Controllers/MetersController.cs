@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using MDMS.Infrastructure.Identity;
 using MDMS.Domain;
+using MDMS.API.Services;
 
 namespace MDMS.API.Controllers;
 
@@ -22,8 +23,11 @@ public sealed class MetersController(IReadService service, IManagementService ma
             if (CustomerScopeId is not int scopeCustomerId) return Forbid();
             customerId = scopeCustomerId;
         }
-        if (IsZoneAdmin && zoneId is null) zoneId = ZoneScopeId;
-        if (IsZoneAdmin && ZoneScopeId is int scopedZone) zoneId = scopedZone;
+        if (IsZoneAdmin)
+        {
+            if (ZoneScopeId is not int scopedZone) return Forbid();
+            zoneId = scopedZone;
+        }
         return Ok(await ReadService.GetMetersAsync(page, pageSize, customerId, zoneId, cancellationToken, search, status, sortBy, sortDescending));
     }
 
@@ -123,7 +127,7 @@ public sealed class MeterReadingsController(IReadService service) : ControllerBa
     {
         fromUtc = null;
         toExclusiveUtc = null;
-        if (from.HasValue && to.HasValue && to.Value < from.Value) return false;
+        if (from.HasValue && to.HasValue && to.Value < from.Value || from == DateOnly.MaxValue || to == DateOnly.MaxValue) return false;
         if (from.HasValue) fromUtc = IndiaCalendar.ToUtcRange(from.Value, from.Value).StartUtc;
         if (to.HasValue) toExclusiveUtc = IndiaCalendar.ToUtcRange(to.Value, to.Value).EndExclusiveUtc;
         return true;

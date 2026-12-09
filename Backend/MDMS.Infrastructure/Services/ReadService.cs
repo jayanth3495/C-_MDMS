@@ -104,11 +104,13 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
             .Select(x => new MeterResponse(x.Id, x.CustomerId, x.Customer!.FullName, x.ZoneId, x.Zone!.Name, x.SerialNumber, x.MeterType, x.Status, x.InstalledAt))
             .SingleOrDefaultAsync(ct);
 
-    public Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct)
+    public Task<PageResponse<MeterReadingResponse>> GetReadingsAsync(int page, int pageSize, int? meterId, int? customerId, CancellationToken ct, DateTimeOffset? fromUtc = null, DateTimeOffset? toExclusiveUtc = null)
     {
         var query = db.MeterReadings.AsNoTracking().AsQueryable();
         if (meterId.HasValue) query = query.Where(x => x.MeterId == meterId.Value);
         if (customerId.HasValue) query = query.Where(x => x.Meter!.CustomerId == customerId.Value);
+        if (fromUtc.HasValue) query = query.Where(x => x.ReadAt >= fromUtc.Value);
+        if (toExclusiveUtc.HasValue) query = query.Where(x => x.ReadAt < toExclusiveUtc.Value);
         return PageAsync(query.OrderByDescending(x => x.ReadAt), page, pageSize,
             x => new MeterReadingResponse(x.Id, x.MeterId, x.Meter!.SerialNumber, x.ReadAt, x.ConsumptionKwh, x.CumulativeKwh), ct);
     }
@@ -148,10 +150,11 @@ internal sealed class EfReadRepository(ApplicationDbContext db) : IReadRepositor
         await db.BillDays.AsNoTracking().Where(x => x.BillId == billId).OrderBy(x => x.Date)
             .Select(x => new BillDayResponse(x.Date, x.ReadingKwh, x.ConsumptionKwh, x.Cost)).ToListAsync(ct);
 
-    public Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, AlertStatus? status, CancellationToken ct, AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false)
+    public Task<PageResponse<AlertResponse>> GetAlertsAsync(int page, int pageSize, int? zoneId, AlertStatus? status, CancellationToken ct, AlertSeverity? severity = null, int? meterId = null, string? search = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string? sortBy = null, bool sortDescending = false, int? customerId = null)
     {
         var query = db.Alerts.AsNoTracking().AsQueryable();
-        if (zoneId.HasValue) query = query.Where(x => x.Meter != null && x.Meter.Customer!.ZoneId == zoneId.Value);
+        if (zoneId.HasValue) query = query.Where(x => x.ZoneId == zoneId.Value || (x.Meter != null && x.Meter.ZoneId == zoneId.Value));
+        if (customerId.HasValue) query = query.Where(x => x.Meter != null && x.Meter.CustomerId == customerId.Value);
         if (status.HasValue) query = query.Where(x => x.Status == status.Value);
         if (severity.HasValue) query = query.Where(x => x.Severity == severity.Value);
         if (meterId.HasValue) query = query.Where(x => x.MeterId == meterId.Value);

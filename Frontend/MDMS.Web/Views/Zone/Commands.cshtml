@@ -37,6 +37,10 @@
     {
         <p><strong>Request ID:</strong> <code>@requestData.GetProperty("id").GetGuid()</code></p>
         <a class="btn btn-outline-primary" href="/zone/commands?requestId=@requestData.GetProperty("id").GetGuid()">Refresh status</a>
+        @if (ViewBag.IsInitialCommandRequest is true)
+        {
+            <p role="status">Initial submission status shown. Select Refresh status to get the latest command results.</p>
+        }
         if (requestData.TryGetProperty("commands", out var commands) && commands.ValueKind == JsonValueKind.Array)
         {
             <div class="table-responsive"><table class="data-table"><thead><tr><th>Meter</th><th>Status</th><th>Result</th><th>Attempts</th></tr></thead><tbody>
