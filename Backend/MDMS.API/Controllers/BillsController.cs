@@ -27,6 +27,7 @@ public sealed class BillsController(IReadService service) : ApiControllerBase(se
             customerId = customerScope;
         }
         if (IsZoneAdmin && zoneId is null) zoneId = ZoneScopeId;
+        if (IsZoneAdmin && ZoneScopeId is int scopedZone) zoneId = scopedZone;
         if (month is < 1 or > 12 || year is < 2000 or > 2200) return BadRequest(new ProblemDetails { Title = "Bill month or year is invalid." });
         return Ok(await ReadService.GetBillsAsync(page, pageSize, customerId, zoneId, status, cancellationToken, search, month, year, sortBy, sortDescending));
     }
@@ -110,7 +111,7 @@ public sealed class BillsController(IReadService service) : ApiControllerBase(se
         if (IsZoneAdmin)
         {
             var customer = await ReadService.GetCustomerAsync(customerId, cancellationToken);
-            return customer is not null;
+            return customer is not null && customer.ZoneId == ZoneScopeId;
         }
         return IsEnterpriseAdmin;
     }

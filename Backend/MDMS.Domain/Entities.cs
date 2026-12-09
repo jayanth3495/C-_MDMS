@@ -6,6 +6,9 @@ public enum AlertSeverity { Low, Medium, High, Critical }
 public enum AlertStatus { Open, Acknowledged, Resolved }
 public enum NotificationType { Bill, Alert, System }
 public enum ImportRowStatus { Invalid, Imported, Failed }
+public enum MeterCommandType { PingMeter, RequestLatestReading }
+public enum MeterCommandStatus { Pending, Queued, Processing, Succeeded, Failed }
+public enum PaymentStatus { Succeeded, Failed }
 
 public sealed class Zone
 {
@@ -60,6 +63,7 @@ public sealed class Meter
     public Customer? Customer { get; set; }
     public Zone? Zone { get; set; }
     public ICollection<MeterReading> Readings { get; set; } = [];
+    public ICollection<BulkMeterCommand> BulkCommands { get; set; } = [];
 }
 
 public sealed class MeterReading
@@ -76,6 +80,7 @@ public sealed class Bill
 {
     public int Id { get; set; }
     public int CustomerId { get; set; }
+    public int? MeterId { get; set; }
     public required string BillNumber { get; set; }
     public DateTimeOffset PeriodStart { get; set; }
     public DateTimeOffset PeriodEnd { get; set; }
@@ -85,7 +90,9 @@ public sealed class Bill
     public decimal Amount { get; set; }
     public BillStatus Status { get; set; }
     public Customer? Customer { get; set; }
+    public Meter? Meter { get; set; }
     public ICollection<BillDay> BillDays { get; set; } = [];
+    public ICollection<PaymentTransaction> Payments { get; set; } = [];
 }
 
 public sealed class BillDay
@@ -103,12 +110,18 @@ public sealed class Alert
 {
     public int Id { get; set; }
     public int? MeterId { get; set; }
+    public int? ZoneId { get; set; }
+    public decimal? ConsumptionKwh { get; set; }
+    public decimal? ThresholdKwh { get; set; }
+    public DateTimeOffset? EvaluationStart { get; set; }
+    public DateTimeOffset? EvaluationEnd { get; set; }
     public required string Title { get; set; }
     public required string Description { get; set; }
     public AlertSeverity Severity { get; set; }
     public AlertStatus Status { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Meter? Meter { get; set; }
+    public Zone? Zone { get; set; }
 }
 
 public sealed class Notification
@@ -202,4 +215,41 @@ public sealed class ImportRow
     public ImportRowStatus Status { get; set; }
     public string? ErrorMessage { get; set; }
     public ImportJob? ImportJob { get; set; }
+}
+
+public sealed class PaymentTransaction
+{
+    public int Id { get; set; }
+    public int BillId { get; set; }
+    public required string ReferenceNumber { get; set; }
+    public decimal Amount { get; set; }
+    public required string Method { get; set; }
+    public PaymentStatus Status { get; set; }
+    public DateTimeOffset AttemptedAt { get; set; }
+    public Bill? Bill { get; set; }
+}
+
+public sealed class BulkCommandRequest
+{
+    public Guid Id { get; set; }
+    public int ZoneId { get; set; }
+    public int RequestedByUserId { get; set; }
+    public MeterCommandType CommandType { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public Zone? Zone { get; set; }
+    public ICollection<BulkMeterCommand> Commands { get; set; } = [];
+}
+
+public sealed class BulkMeterCommand
+{
+    public Guid Id { get; set; }
+    public Guid RequestId { get; set; }
+    public int MeterId { get; set; }
+    public MeterCommandStatus Status { get; set; }
+    public string? Result { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public int AttemptCount { get; set; }
+    public BulkCommandRequest? Request { get; set; }
+    public Meter? Meter { get; set; }
 }

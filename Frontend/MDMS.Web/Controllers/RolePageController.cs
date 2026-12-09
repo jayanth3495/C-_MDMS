@@ -444,7 +444,7 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
 
     [Route("/zone/dashboard")]
     public Task<IActionResult> Dashboard(int? zoneId, CancellationToken ct) =>
-        ApiPage("Dashboard", "Zone overview", "/api/dashboard/zone", zoneId, ct);
+        ApiPage("Dashboard", "Zone overview", "/api/dashboards/zone-phase3", zoneId, ct);
 
     [Route("/zone/meters")]
     public async Task<IActionResult> Meters(int? zoneId, int page = 1, int pageSize = 25, string? search = null, string? status = null,
@@ -591,10 +591,81 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     }
 
     [Route("/zone/alerts")]
-    public Task<IActionResult> Alerts(int? zoneId, int page = 1, int pageSize = 25, string? search = null, string? status = null,
-        string? severity = null, string? sortBy = null, bool sortDescending = true, CancellationToken ct = default) =>
-        ApiPage("Alerts", "Zone alert activity", ApiPageQuery.Build("/api/alerts", page, pageSize,
-            ("search", search), ("status", status), ("severity", severity), ("sortBy", sortBy), ("sortDescending", sortDescending)), zoneId, ct);
+    public async Task<IActionResult> Alerts(int? zoneId, int page = 1, int pageSize = 25, string? search = null, string? status = null,
+        string? severity = null, string? sortBy = null, bool sortDescending = true, CancellationToken ct = default)
+    {
+        ViewData["Role"] = "zone";
+        ViewData["Title"] = "High-Consumption Alerts";
+        ViewBag.Meters = await api.GetAsync("/api/meters?page=1&pageSize=100", ct);
+        ViewBag.Alerts = await api.GetAsync(ApiPageQuery.Build("/api/alerts", page, pageSize,
+            ("search", search), ("status", status), ("severity", severity), ("sortBy", sortBy), ("sortDescending", sortDescending)), ct);
+        return View("~/Views/Zone/Alerts.cshtml");
+    }
+
+    [HttpPost("/zone/alerts/evaluate"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> EvaluateAlert(int meterId, DateTimeOffset periodStart, DateTimeOffset periodEnd, CancellationToken ct)
+    {
+        var result = await api.WriteJsonAsync(HttpMethod.Post, "/api/alerts/evaluate",
+            System.Text.Json.JsonSerializer.SerializeToElement(new { meterId, periodStart, periodEnd }), ct);
+        TempData["AlertMessage"] = result.Succeeded ? "Alert evaluation completed." : result.Error ?? "Alert evaluation failed.";
+        return Redirect("/zone/alerts");
+    }
+
+    [Route("/zone/billing")]
+    public async Task<IActionResult> Billing(CancellationToken ct)
+    {
+        ViewData["Role"] = "zone";
+        ViewData["Title"] = "Billing Management";
+        var meters = await api.GetAsync("/api/meters?page=1&pageSize=100", ct);
+        var bills = await api.GetAsync("/api/bills/zone", ct);
+        ViewBag.Meters = meters;
+        ViewBag.Bills = bills;
+        return View("~/Views/Zone/Billing.cshtml");
+    }
+
+    [HttpPost("/zone/billing/generate"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> GenerateBill(int meterId, DateTimeOffset periodStart, DateTimeOffset periodEnd, CancellationToken ct)
+    {
+        var result = await api.WriteJsonAsync(HttpMethod.Post, "/api/billing/generate",
+            System.Text.Json.JsonSerializer.SerializeToElement(new { meterId, periodStart, periodEnd }), ct);
+        TempData["BillingMessage"] = result.Succeeded ? "Bill generated successfully." : result.Error ?? "Bill generation failed.";
+        return Redirect("/zone/billing");
+    }
+
+    [Route("/zone/commands")]
+    public async Task<IActionResult> Commands(Guid? requestId, string? search, CancellationToken ct)
+    {
+        ViewData["Role"] = "zone";
+        ViewData["Title"] = "Bulk Meter Commands";
+        var meters = await api.GetAsync("/api/meters?page=1&pageSize=100", ct);
+        ViewBag.Meters = meters;
+        ViewBag.RequestId = requestId;
+        JsonElement? request = null;
+        if (requestId.HasValue)
+            request = await api.GetAsync($"/api/meter-commands/{requestId:D}", ct);
+        ViewBag.Request = request;
+        return View("~/Views/Zone/Commands.cshtml");
+    }
+
+    [HttpPost("/zone/commands"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitCommands(int[] meterIds, string commandType, CancellationToken ct)
+    {
+        if (meterIds is null || meterIds.Length == 0)
+        {
+            TempData["CommandMessage"] = "Select at least one meter.";
+            return Redirect("/zone/commands");
+        }
+        var type = commandType == "RequestLatestReading" ? "RequestLatestReading" : "PingMeter";
+        var result = await api.WriteJsonAsync(HttpMethod.Post, "/api/meter-commands/bulk",
+            System.Text.Json.JsonSerializer.SerializeToElement(new { meterIds, commandType = type }), ct);
+        if (result.Succeeded && result.Body is JsonElement body && body.TryGetProperty("id", out var id))
+        {
+            TempData["CommandMessage"] = $"Bulk request created: {id.GetGuid():D}";
+            return Redirect($"/zone/commands?requestId={id.GetGuid():D}");
+        }
+        TempData["CommandMessage"] = result.Error ?? "Bulk command request failed.";
+        return Redirect("/zone/commands");
+    }
 
     [Route("/zone/notifications")]
     public Task<IActionResult> Notifications(int? zoneId, int page = 1, int pageSize = 25, string? search = null, bool? isRead = null,
@@ -611,9 +682,10 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
         var zonesResponse = await api.GetAsync(ZonesApiPath, ct);
         var zones = ParseZones(zonesResponse);
         var assignedZoneId = int.TryParse(User.FindFirst("zone_id")?.Value, out var assignedId) ? assignedId : (int?)null;
-        var selectedZone = zoneId.HasValue
-            ? zones.FirstOrDefault(zone => zone.Id == zoneId.Value)
-            : zones.FirstOrDefault(zone => zone.Id == assignedZoneId) ?? zones.FirstOrDefault();
+        var selectedZone = assignedZoneId is int scopedZoneId
+            ? zones.FirstOrDefault(zone => zone.Id == scopedZoneId)
+            : null;
+        if (selectedZone is not null) zones = [selectedZone];
         var zoneUnavailable = zonesResponse is null;
         JsonElement? data = null;
         string? errorMessage = zoneUnavailable ? "Could not load zones from the Backend API." : null;
